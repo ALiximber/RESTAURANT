@@ -14,11 +14,16 @@
 
 `app_user.recovery_digest` conserva el resumen SHA-256 de la clave aleatoria vigente. Su valor nulo indica que debe generarse una clave. Un trigger guarda en `audit_log.actor_name` el nombre del actor en cada inserción nueva. Los registros anteriores conservan su identificador y admiten nombre desconocido. La consulta usa como cursor el par fecha e identificador y devuelve hasta 100 eventos por página.
 
+## Migración 005 · catálogo
+
+`category` guarda nombre único, icono, orden, estado, responsable y versión. `product` referencia su categoría y guarda SKU único, descripción, miniatura JPEG local, precio en centavos, disponibilidad, estado, marcas de tiempo y responsable. Las variantes guardan un precio completo y los complementos un cargo adicional. Sus nombres son únicos dentro de cada lista del producto. La escritura del agregado, auditoría y outbox se confirma en la misma transacción.
+
+Al abrir una instalación anterior, el proceso principal crea y valida el respaldo SQLite antes de aplicar las migraciones. Una falla del respaldo interrumpe el arranque. La migración 005 añade el permiso de administración de catálogo a propietario y gerente.
+
 ## Diseño para próximas migraciones — no implementado
 
 | Dominio | Entidades y relaciones previstas |
 | --- | --- |
-| Catálogo | Product → Category; ProductVariant → Product; imágenes locales por identificador validado |
 | Salón | RestaurantArea → Restaurant; RestaurantTable → RestaurantArea |
 | Pedido | Order → Table/User; OrderItem → Order con nombre/precio snapshot; OrderStatusHistory → Order/User |
 | Finanzas | Payment → Order/CashSession, clave idempotente única; CashMovement → CashSession/User |

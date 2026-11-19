@@ -1,3 +1,5 @@
+import { openAppDatabase } from '../../src/infrastructure/database/open-app-database';
+import { readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,7 +26,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     let db = open();
     let service = new FoundationService(db, 'test', '0.1.0');
     const before = service.getStatus();
-    expect(before).toMatchObject({ restaurant: null, schemaVersion: 4, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
+    expect(before).toMatchObject({ restaurant: null, schemaVersion: 5, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('synchronous', { simple: true })).toBe(2);
     const saved = service.saveRestaurant(valid, 'test-actor');
@@ -32,7 +34,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     db = open(); service = new FoundationService(db, 'test', '0.1.0');
     expect(service.getStatus().installationId).toBe(before.installationId);
     expect(service.getStatus().restaurant).toEqual(saved);
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(4);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(5);
   });
 
   it('guarda configuración, auditoría y evento en la misma transacción', () => {
@@ -75,17 +77,42 @@ describe('migraciones y persistencia real de SQLite', () => {
     expect(() => migrate(db, [{ ...migrations[0]!, sql: `${migrations[0]!.sql}\n-- changed` }, ...migrations.slice(1)])).toThrow('modificada');
   });
 
+  it('respalda y verifica el esquema 4 antes de migrar un perfil al catálogo', async () => {
+    const path = join(directory,'previous.sqlite');
+    const legacy = openDatabase(path,migrations.slice(0,4));
+    const saved = new FoundationService(legacy,path,'0.2.1').saveRestaurant(valid,'legacy');
+    legacy.close();
+    const next = await openAppDatabase(path,migrations,directory,'0.3.0-alpha.1'); connections.push(next);
+    expect(next.prepare('SELECT id FROM restaurant').get()?.id).toBe(saved.id);
+    expect(next.prepare('SELECT count(*) AS n FROM product').get()?.n).toBe(0);
+    const folder = join(directory,'backups','updates');
+    const manifest = readdirSync(folder).find(file=>file.endsWith('.sqlite.json'))!;
+    expect(JSON.parse(readFileSync(join(folder,manifest),'utf8')).schema).toBe(4);
+    const backup = new Connection(join(folder,manifest.slice(0,-5))); connections.push(backup);
+    expect(backup.prepare('SELECT id FROM restaurant').get()?.id).toBe(saved.id);
+    expect(backup.prepare('SELECT max(version) AS n FROM schema_migrations').get()?.n).toBe(4);
+  });
+
+  it('interrumpe la migración cuando no puede crear el respaldo', async () => {
+    const path = join(directory,'previous.sqlite');
+    openDatabase(path,migrations.slice(0,4)).close();
+    writeFileSync(join(directory,'backups'),'obstáculo de prueba');
+    await expect(openAppDatabase(path,migrations,directory,'3.1')).rejects.toThrow();
+    const original = new Connection(path); connections.push(original);
+    expect(original.prepare('SELECT max(version) AS n FROM schema_migrations').get()?.n).toBe(4);
+  });
+
   it('rechaza una base creada por una versión posterior', () => {
     const db = open();
-    db.prepare('INSERT INTO schema_migrations VALUES (5, ?, ?, ?)').run('future', 'future', new Date().toISOString());
+    db.prepare('INSERT INTO schema_migrations VALUES (6, ?, ?, ?)').run('future', 'future', new Date().toISOString());
     expect(() => migrate(db, migrations)).toThrow('más reciente');
   });
 
   it('revierte una migración inválida completa', () => {
     const db = open();
-    expect(() => migrate(db, [...migrations, { version: 5, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
+    expect(() => migrate(db, [...migrations, { version: 6, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='should_rollback'").get()).toBeUndefined();
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(4);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(5);
   });
 
   it('no reemplaza un archivo corrupto con una base vacía', () => {

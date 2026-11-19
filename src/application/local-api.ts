@@ -10,6 +10,9 @@ export class LocalApi {
   constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService) {}
   async execute(context: string, channel: string, input?: unknown): Promise<unknown> {
     switch (channel) {
+      case IPC.catalog: this.auth.require(context, 'catalog.manage'); return this.foundation.catalog.list(input);
+      case IPC.saveCategory: return this.foundation.catalog.saveCategory(input,this.auth.require(context,'catalog.manage').user.id);
+      case IPC.saveProduct: return this.foundation.catalog.saveProduct(input,this.auth.require(context,'catalog.manage').user.id);
       case IPC.authState: return this.auth.state(context);
       case IPC.bootstrap: return this.auth.bootstrap(context, input);
       case IPC.login: return this.auth.login(context, input);

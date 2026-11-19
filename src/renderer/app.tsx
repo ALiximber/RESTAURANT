@@ -18,8 +18,9 @@ import { UpdatesPage } from './features/updates/updates-page';
 import { Notification } from './components/ui/notification';
 import type { UpdateState } from '../shared/updates';
 
-type Page = 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
-const titles = { home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
+import { Catalog } from './features/catalog';
+type Page = 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
+const titles = { catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'; }
 
 export function App() {
@@ -64,6 +65,7 @@ export function App() {
           const NavIcon = Icon as typeof ShoppingBag;
           return <button key={String(name)} className="nav-item future" disabled aria-label={String(name)} title="Disponible en una siguiente fase"><NavIcon size={19} /><span>{String(name)}</span><LockKeyhole size={12} /></button>;
         })}
+        {can('catalog.manage') && <button className={`nav-item ${page === 'catalog' ? 'active' : ''}`} onClick={() => go('catalog')}><ShoppingBag size={19} />Catálogo</button>}
         <span className="nav-label second-label">ADMINISTRACIÓN</span>
         <button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => go('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Settings2 size={19} />Establecimiento</button>
         <>{can('users.read') && <button className={`nav-item ${page === 'users' ? 'active' : ''}`} onClick={() => go('users')} aria-label="Usuarios y permisos" aria-current={page === 'users' ? 'page' : undefined}><UsersRound size={19} /><span>Usuarios y permisos</span></button>}{can('audit.read') && <button className={`nav-item ${page === 'audit' ? 'active' : ''}`} onClick={() => go('audit')} aria-label="Registro de actividad" aria-current={page === 'audit' ? 'page' : undefined}><History size={19} /><span>Actividad</span></button>}</>
@@ -78,6 +80,7 @@ export function App() {
         {page !== 'updates' && updateNotice && ['available', 'ready'].includes(updateNotice.phase) && <Notification>Actualización {updateNotice.availableVersion}: {updateNotice.phase === 'ready' ? 'lista para instalar cuando lo autorices.' : 'disponible para descargar.'}<Button variant="outline" onClick={() => go('updates')}>Ver actualización</Button></Notification>}
         {error && <div className="error-banner" role="alert"><div><strong>No se pudo conectar con la aplicación</strong><p>{error}</p></div><Button variant="outline" onClick={() => void refresh()}>Reintentar</Button></div>}
         {loading && !status ? <div className="loading" role="status"><LoaderCircle className="spin" />Abriendo tu espacio de trabajo…</div> : status && <>
+          {page === 'catalog' && can('catalog.manage') && <Catalog />}
           {page === 'home' && <Home status={status} go={go} />}
           {page === 'settings' && <RestaurantForm status={status} onSaved={next => setStatus({ ...status, restaurant: next })} />}
           {page === 'users' && can('users.read') && <UsersPage />}
@@ -86,7 +89,7 @@ export function App() {
           {page === 'system' && can('system.read') && <System status={status} refreshing={loading} refresh={() => void refresh()} />}
         </>}
       </main>
-      <footer className="page-footer"><span><ShieldCheck size={14} />Información almacenada en este equipo</span><span>Aplicación base · Fase 2</span></footer>
+      <footer className="page-footer"><span><ShieldCheck size={14} />Información almacenada en este equipo</span><span>MesaCloud Local</span></footer>
     </div>
     <Dialog open={passwordOpen} title="Cambiar contraseña" description="Al guardar se cerrarán tus sesiones. Podrás entrar con la nueva contraseña." onClose={() => setPasswordOpen(false)}><PasswordForm onChanged={refreshAuth} />{identity.user.role === 'owner' && <RecoveryRotation />}</Dialog>
   </div>;
@@ -102,7 +105,7 @@ function Home({ status, go }: { status: SystemStatus; go: (page: Page) => void }
       <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="art-badge art-database"><Database size={22} /><span>SQLite local</span><span className="art-tick"><Check size={12} /></span></div><div className="store-illustration"><div className="store-roof"><i /><i /><i /><i /><i /></div><div className="store-body"><div className="store-sign">MESA<span>CLOUD</span></div><div className="store-windows"><span /><span /><div /></div></div><div className="store-ground" /></div><div className="art-badge art-offline"><WifiOff size={19} /><span>Sin depender de internet</span></div><div className="art-spark">✦</div></div>
     </section>
     <div className="status-grid"><StatusCard icon={Database} label="Base de datos" value="Conectada" detail={`SQLite · migración ${status.schemaVersion}`} /><StatusCard icon={ShieldCheck} label="Integridad" value="Verificada" detail="Comprobación local satisfactoria" /><StatusCard icon={Network} label="Acceso por red" value="Deshabilitado" detail="Solo disponible en este equipo" /></div>
-    <div className="home-bottom"><section className="panel setup-panel"><div className="panel-heading"><div><h2>Prepara tu establecimiento</h2><p>El primer paso para hacer tuyo este espacio.</p></div><span className="step-counter">{configured ? '1' : '0'} de 1</span></div><div className="progress-track"><span style={{ width: configured ? '100%' : '0%' }} /></div><button className="setup-row" onClick={() => go('settings')}><span className={`step-icon ${configured ? 'complete' : ''}`}>{configured ? <CheckCheck size={21} /> : <Store size={21} />}</span><span><strong>Datos de tu restaurante</strong><small>{configured ? 'Configuración guardada en la base local' : 'Nombre comercial, contacto y zona horaria'}</small></span><ChevronRight size={19} /></button><div className="setup-foot"><LockKeyhole size={14} /><span>Catálogo, ventas y caja se habilitarán en las siguientes fases.</span></div></section>
+    <div className="home-bottom"><section className="panel setup-panel"><div className="panel-heading"><div><h2>Prepara tu establecimiento</h2><p>El primer paso para hacer tuyo este espacio.</p></div><span className="step-counter">{configured ? '1' : '0'} de 1</span></div><div className="progress-track"><span style={{ width: configured ? '100%' : '0%' }} /></div><button className="setup-row" onClick={() => go('settings')}><span className={`step-icon ${configured ? 'complete' : ''}`}>{configured ? <CheckCheck size={21} /> : <Store size={21} />}</span><span><strong>Datos de tu restaurante</strong><small>{configured ? 'Configuración guardada en la base local' : 'Nombre comercial, contacto y zona horaria'}</small></span><ChevronRight size={19} /></button><div className="setup-foot"><LockKeyhole size={14} /><span>Ventas y caja se habilitarán en las siguientes fases.</span></div></section>
     <section className="panel phase-panel"><span className="phase-icon"><SlidersHorizontal size={21} /></span><span className="eyebrow">CONSTRUYENDO SOBRE UNA BASE REAL</span><h2>Tu equipo, con acceso controlado.</h2><p>Tu sesión local protege la configuración y la administración de usuarios. Las operaciones de venta aún no están disponibles.</p><>{identity.permissions.includes('system.read') && <button className="text-button" onClick={() => go('system')}>Consultar estado del sistema<ArrowRight size={16} /></button>}</></section></div>
   </>;
 }

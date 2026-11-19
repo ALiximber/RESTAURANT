@@ -2,6 +2,12 @@
 
 Aplicación Windows offline-first para restaurantes de México. **0.2.1 incorpora recuperación offline del propietario, auditoría histórica y correcciones de autenticación.** No contiene ventas ni métricas simuladas.
 
+## Entrega 3.1 · catálogo local
+
+La versión de revisión `0.3.0-alpha.1` incorpora **Catálogo** en el menú del propietario y del gerente. Crea una categoría y registra productos con SKU, imagen opcional, precios en pesos, variantes con precio propio y complementos con cargo adicional. La búsqueda y los filtros incluyen productos inactivos. El filtro de disponibilidad exige producto y categoría activos. Los cambios quedan en SQLite y en auditoría.
+
+La primera apertura de una base anterior crea un respaldo verificado antes de aplicar el esquema 5. Usa un perfil de prueba para revisar la entrega. El instalador 0.2.1 citado más abajo corresponde a la entrega anterior.
+
 ## Qué funciona
 
 - Electron + React/TypeScript, temas claro/oscuro, identidad verde, navegación lateral y tarjetas conservadas.
@@ -53,6 +59,6 @@ El renderer no hace peticiones remotas ni abre puertos. Vite escucha en loopback
 - [Instalación](docs/INSTALLATION.md) y [seguridad](docs/SECURITY.md)
 - [Plan por fases](ROADMAP.md) y [cambios](CHANGELOG.md)
 
-Catálogo, pedidos, ventas, caja, KDS, inventario, impresión, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
+Pedidos, ventas, caja, KDS, inventario, impresión, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
 
 Código privado, sin licencia de redistribución. Revisar licencias y requisitos de distribución antes de comercializar.

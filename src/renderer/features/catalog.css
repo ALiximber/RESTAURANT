@@ -1,0 +1,63 @@
+.catalog-page {
+  padding: clamp(16px, 3vw, 32px);
+}
+.catalog-bar,
+.catalog-filters,
+.catalog-option {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.catalog-bar {
+  justify-content: space-between;
+}
+.catalog-bar h1 {
+  font-size: 1.8rem;
+  margin: 0;
+}
+.catalog-filters .field {
+  flex: 1;
+  min-width: 150px;
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.catalog-card {
+  text-align: left;
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.catalog-card:hover {
+  border-color: var(--control-border);
+}
+.catalog-card img {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.catalog-card small {
+  color: var(--muted);
+}
+.catalog-editor fieldset {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+}
+.catalog-option .field {
+  flex: 1;
+  min-width: 90px;
+}

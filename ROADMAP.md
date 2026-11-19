@@ -28,6 +28,11 @@ Cada fase debe cerrar sus verificaciones antes de iniciar la siguiente. No se co
 
 ## Fase 3 — punto de venta
 
+- 3.1 · Catálogo local implementado para revisión. Migración 005, categorías, productos, imágenes locales, variantes, complementos y permisos.
+- 3.2 · Interfaz POS y pedidos persistentes, pendientes de revisión de 3.1 antes de comenzar.
+- 3.3 · Cobros y caja básica, pendientes.
+- 3.4 · Tickets e integración financiera, pendientes.
+
 Categorías, productos, variantes, pedidos con snapshots históricos, cantidades, descuentos autorizados, pagos parciales/divididos idempotentes y tickets de 58/80 mm por impresión Windows. Terminal externa solo registra un pago ya efectuado; nunca declara autorización bancaria.
 
 Integrar actividad de pedidos/cobros/caja en OperationGate antes de habilitar actualización del nuevo esquema. Nunca reiniciar con operaciones activas sin autorización; no quitar la protección del esquema desconocido.

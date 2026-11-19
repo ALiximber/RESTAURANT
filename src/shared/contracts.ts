@@ -43,7 +43,11 @@ export interface SystemStatus {
 }
 export type ErrorCode = 'VALIDATION' | 'CONFLICT' | 'INTERNAL' | 'FORBIDDEN' | 'UNAUTHENTICATED' | 'RATE_LIMIT' | 'PASSWORD_CHANGE_REQUIRED';
 export type Result<T> = { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } };
+import type { CatalogFilter, CatalogPage, Product, Category } from './catalog';
 export interface DesktopApi {
+  catalog(input: CatalogFilter): Promise<Result<CatalogPage>>;
+  saveCategory(input: Category): Promise<Result<void>>;
+  saveProduct(input: Product): Promise<Result<void>>;
   getStatus(): Promise<Result<SystemStatus>>;
   saveRestaurant(input: RestaurantInput): Promise<Result<Restaurant>>;
   authState(): Promise<Result<AuthState>>;
@@ -62,4 +66,4 @@ export interface DesktopApi {
   installUpdate(input: { version: string; approved: true }): Promise<Result<UpdateState>>;
   setUpdateChannel(input: UpdateChannel): Promise<Result<UpdateState>>;
 }
-export const IPC = { status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;
+export const IPC = { catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;

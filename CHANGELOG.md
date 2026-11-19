@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.3.0-alpha.1 · Entrega 3.1
+
+Catálogo administrativo offline, con control de versiones por registro, importes en centavos, auditoría y respaldo previo al cambio de esquema. El permiso `catalog.manage` corresponde a propietario y gerente. Paquete de revisión local.
+
 ## 0.2.1 — 2026-11-18
 
 - El contador global registra fallos de credenciales y conserva los fallos de otras cuentas al autenticar correctamente. El cierre, bloqueo, suspensión y expiración invalidan autenticaciones pendientes.

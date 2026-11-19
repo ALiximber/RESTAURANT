@@ -45,6 +45,40 @@ test.afterEach(async () => {
   expect(rendererErrors).toEqual([]);
 });
 
+test('administra el catálogo offline y conserva producto, categoría y opciones al reiniciar', async ({}, testInfo) => {
+  let page=await launch();
+  await page.context().setOffline(true);
+  await page.getByRole('button',{name:'Catálogo',exact:true}).click();
+  await page.getByRole('button',{name:'Categorías',exact:true}).click();
+  await page.getByRole('button',{name:'Nueva categoría',exact:true}).click();
+  await page.getByLabel('Nombre',{exact:true}).fill('Comida');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await page.getByRole('button',{name:'Productos',exact:true}).click();
+  await page.getByRole('button',{name:'Nuevo producto'}).click();
+  await page.getByLabel('Nombre',{exact:true}).fill('Taco de prueba');
+  await page.getByLabel('SKU',{exact:true}).fill('T01');
+  await page.getByLabel('Precio en pesos').fill('85.50');
+  const png = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width=8; canvas.height=8; return canvas.toDataURL().split(',')[1]!; });
+  await page.getByLabel('Imagen del producto').setInputFiles({ name:'prueba.png', mimeType:'image/png', buffer:Buffer.from(png,'base64') });
+  await expect(page.getByAltText('Imagen seleccionada')).toBeVisible();
+  await page.getByRole('button',{name:'Agregar variante'}).click();
+  await page.getByLabel('Nombre de opción').fill('Doble');
+  await page.getByLabel('Pesos',{exact:true}).fill('115.50');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Taco de prueba/})).toBeVisible();
+  await checkAccessibility(page);
+  await page.screenshot({path:testInfo.outputPath('catalogo.png'),fullPage:true});
+  await application!.close(); page=await launch();
+  await page.getByRole('button',{name:'Catálogo',exact:true}).click();
+  await page.getByLabel('Buscar por nombre o SKU').fill('t01');
+  await page.getByRole('button',{name:/Taco de prueba/}).click();
+  await expect(page.getByLabel('Nombre de opción')).toHaveValue('Doble');
+  await page.getByLabel('Activo',{exact:true}).uncheck();
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar cambios'}).click();
+  await expect(page.getByRole('button',{name:/Taco de prueba/})).toContainText('Inactivo');
+});
+
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -74,7 +108,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

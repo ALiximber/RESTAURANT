@@ -8,7 +8,8 @@ export function loadMigrations(directory: string): Migration[] {
   return [{ version: 1, name: 'foundation', sql: readFileSync(join(directory, '001_foundation.sql'), 'utf8') },
     { version: 2, name: 'auth', sql: readFileSync(join(directory, '002_auth.sql'), 'utf8') },
     { version: 3, name: 'updates', sql: readFileSync(join(directory, '003_updates.sql'), 'utf8') },
-    { version: 4, name: 'recovery_audit', sql: readFileSync(join(directory, '004_recovery_audit.sql'), 'utf8') }];
+    { version: 4, name: 'recovery_audit', sql: readFileSync(join(directory, '004_recovery_audit.sql'), 'utf8') },
+    { version: 5, name: 'catalog', sql: readFileSync(join(directory, '005_catalog.sql'), 'utf8') }];
 }
 
 export function migrate(db: Connection, migrations: Migration[]): void {

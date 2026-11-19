@@ -2,7 +2,7 @@ import { z } from 'zod';
 export const roleSchema = z.enum(['owner', 'manager', 'cashier', 'waiter', 'cook']);
 export type Role = z.infer<typeof roleSchema>;
 export const roleLabels: Record<Role, string> = { owner: 'Propietario', manager: 'Gerente', cashier: 'Cajero', waiter: 'Mesero', cook: 'Cocinero' };
-export const permissions = ['workspace.read', 'restaurant.write', 'users.read', 'users.manage', 'system.read', 'audit.read', 'updates.manage'] as const;
+export const permissions = ['catalog.manage', 'workspace.read', 'restaurant.write', 'users.read', 'users.manage', 'system.read', 'audit.read', 'updates.manage'] as const;
 export type Permission = typeof permissions[number];
 export const usernameSchema = z.string().trim().toLowerCase().min(3).max(40).regex(/^[a-z0-9._-]+$/, 'Usa letras sin acentos, números, punto, guion o guion bajo.');
 export const passwordSchema = z.string().min(12, 'Usa al menos 12 caracteres.').max(128, 'Usa como máximo 128 caracteres.');

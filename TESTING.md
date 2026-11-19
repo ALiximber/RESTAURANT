@@ -1,4 +1,21 @@
-﻿# Validación de MesaCloud Local 0.2.1
+# Validación de la Entrega 3.1 · 0.3.0-alpha.1
+
+| Verificación | Resultado |
+| --- | --- |
+| Base 0.2.1 previa a los cambios | 46 pruebas unitarias y de integración y 7 E2E aprobadas |
+| TypeScript y compilación Electron/Vite | Aprobados |
+| Vitest con SQLite y el runtime de Electron | 50 aprobadas |
+| Playwright sobre los bundles de producción | 8 aprobadas |
+| Playwright sobre el ejecutable Windows x64 | Las mismas 8 aprobadas |
+| Actualización NSIS con identidad de pruebas | Migración de esquema 3 a 5 y conservación de los datos tras reinicio y desinstalación |
+
+La prueba E2E creó una categoría y un producto con imagen, precio y variante sin conexión. Después de reiniciar Electron, encontró el producto por SKU, recuperó la variante y confirmó la desactivación. Las pruebas de integración comprobaron permisos, conflictos por versión y SKU duplicado, importes de variantes y complementos, paginación y reversión ante fallo de auditoría. Otra prueba migró una base de esquema 4 al 5 y verificó el respaldo. Al forzar un fallo de respaldo, el esquema original permaneció en versión 4.
+
+La rotación de recuperación se verificó con credenciales de prueba. Los registros están bajo `artifacts/` en `catalog-check.log`, `catalog-unit-final.log`, `catalog-packaged.log` y `catalog-updater-live.log`. El instalador local de revisión se encuentra en `artifacts/catalog-31-windows/MesaCloud-Local-0.3.0-alpha.1-Setup.exe`. SHA-256 `63B6B5F1B7626D946E483F90299B36C3A62FA482993337EBB50B4BD984B46243`.
+
+La entrega queda en revisión antes de implementar pedidos o cobros. La firma comercial y la instalación de distribución en Windows limpio siguen pendientes.
+
+## Historial de validación de MesaCloud Local 0.2.1
 
 Pruebas ejecutadas el 18 de noviembre de 2026 en Windows 10 Pro x64, compilación 19045. Se utilizaron perfiles temporales y la instalación de pruebas con identidad NSIS propia.
 

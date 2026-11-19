@@ -1,3 +1,4 @@
+import { catalogUnitPrice } from '../../src/domain/catalog-price';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,7 @@ async function createOperational(role: Role, username = role) {
 
 describe('autenticación y autorización local', () => {
   it('exige sesión en todos los endpoints protegidos y niega operaciones desconocidas', async () => {
-    for (const channel of [IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
+    for (const channel of [IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
       await expect(api.execute('anonymous', channel, {})).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     }
     await expect(api.execute('anonymous', 'db:execute', 'DROP TABLE app_user')).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -77,7 +78,7 @@ describe('autenticación y autorización local', () => {
   it.each(['cashier', 'waiter', 'cook'] as const)('niega permisos administrativos en backend al rol %s', async role => {
     await auth.bootstrap('owner', owner); await createOperational(role);
     expect(await api.execute(role, IPC.status)).toMatchObject({ databasePath: '', installationId: '' });
-    for (const channel of [IPC.saveRestaurant, IPC.saveUser, IPC.listUsers, IPC.listAudit, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate]) await expect(api.execute(role, channel, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    for (const channel of [IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.saveRestaurant, IPC.saveUser, IPC.listUsers, IPC.listAudit, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate]) await expect(api.execute(role, channel, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
   }, 15000);
   it('limita gerente a usuarios operativos sin elevar privilegios', async () => {
     await auth.bootstrap('owner', owner); await createOperational('manager');
@@ -114,6 +115,49 @@ describe('autenticación y autorización local', () => {
     expect(result).toMatchObject({ taxBps: 1600, receiptFooter: 'Gracias', hours: 'Lunes a viernes', dateFormat: 'yyyy-MM-dd' });
     expect(db.prepare("SELECT actor_id FROM audit_log WHERE action='restaurant.created'").get()?.actor_id).toBe(state.identity?.user.id);
   });
+});
+
+it('permite al gerente editar el catálogo y valida SKU, versiones, filtros y auditoría', async () => {
+  await auth.bootstrap('owner',owner);
+  await createOperational('manager');
+  const category = { id:crypto.randomUUID(),version:0,name:'Comida',position:5,icon:'🌮',active:true };
+  await api.execute('manager',IPC.saveCategory,category);
+  const product = { id:crypto.randomUUID(),version:0,name:'Taco',sku:'ta-1',description:'',categoryId:category.id,
+    active:true,available:true,image:null,price:8500,variants:[{name:'Doble',cents:11500}],extras:[{name:'Queso',cents:1500}] };
+  await api.execute('manager',IPC.saveProduct,product);
+  expect(catalogUnitPrice(product,'Doble',['Queso'])).toBe(13000);
+  expect(catalogUnitPrice(product,null,['Queso'])).toBe(10000);
+  expect(()=>catalogUnitPrice(product,null,['Queso','Queso'])).toThrow();
+  await expect(api.execute('manager',IPC.saveProduct,{...product,id:crypto.randomUUID()})).rejects.toMatchObject({code:'CONFLICT'});
+  await expect(api.execute('manager',IPC.saveProduct,{...product,price:-1})).rejects.toThrow();
+  await expect(api.execute('manager',IPC.saveProduct,{...product,categoryId:crypto.randomUUID(),version:1})).rejects.toMatchObject({code:'VALIDATION'});
+  const filter = {category:category.id,search:'ta-1',page:0,status:'available'};
+  expect(await api.execute('owner',IPC.catalog,filter)).toMatchObject({total:1,products:[{sku:'TA-1',price:8500,variants:product.variants,extras:product.extras}]});
+  await api.execute('manager',IPC.saveCategory,{...category,active:false,version:1});
+  expect(await api.execute('owner',IPC.catalog,filter)).toMatchObject({total:0});
+  await api.execute('owner',IPC.saveProduct,{...product,active:false,price:9000,version:1});
+  await expect(api.execute('manager',IPC.saveProduct,product)).rejects.toMatchObject({code:'CONFLICT'});
+  expect(await api.execute('owner',IPC.catalog,{...filter,status:'inactive'})).toMatchObject({total:1,products:[{price:9000,active:false,version:2}]});
+  expect(auth.listAudit('owner').find(row=>row.action==='product.created')).toMatchObject({entityId:product.id,actor:'Persona manager'});
+});
+
+it('pagina productos y revierte un cambio si falla la auditoría', async () => {
+  await auth.bootstrap('owner',owner);
+  const category = { id:crypto.randomUUID(),version:0,name:'Postres',position:0,icon:'🍰',active:true };
+  await api.execute('owner',IPC.saveCategory,category);
+  for (let n=0;n<21;n++) {
+    await api.execute('owner',IPC.saveProduct,{id:crypto.randomUUID(),version:0,categoryId:category.id,name:'Postre',
+      sku:'P'+n,price:100+n,image:null,description:'',active:true,available:true,variants:[],extras:[]});
+  }
+  const filter = {category:'',search:'',status:'all',page:0} as const;
+  const catalog = new FoundationService(db,'test','3.1').catalog;
+  const first = catalog.list(filter), last = catalog.list({...filter,page:1});
+  expect(first.total).toBe(21); expect(first.products).toHaveLength(20);
+  expect(last.products).toHaveLength(1);
+  expect(first.products.some(row=>row.id===last.products[0]!.id)).toBe(false);
+  db.exec("CREATE TRIGGER reject_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT,'test rollback'); END;");
+  expect(()=>catalog.saveCategory({...category,name:'Cambio',version:1},auth.require('owner').user.id)).toThrow();
+  expect(catalog.list(filter).categories[0]?.name).toBe('Postres');
 });
 
 it('admite 100 accesos consecutivos correctos sin consumir el presupuesto global', async () => {
