@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.exe binary
+# Preserve migration bytes across Windows checkouts: checksums are immutable.
+*.sql text eol=lf

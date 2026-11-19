@@ -1,0 +1,65 @@
+import { z } from 'zod';
+import type { AuthState, BootstrapInput, LoginInput, SaveUserInput, UserSummary, ChangePasswordInput, AuditEntry, AuditCursor, BootstrapResult, RecoveryInput } from './auth';
+import type { UpdateChannel, UpdateState } from './updates';
+
+export const restaurantInputSchema = z.object({
+  name: z.string().trim().min(2, 'Escribe al menos 2 caracteres.').max(100),
+  address: z.string().trim().max(250),
+  phone: z.string().trim().max(30).regex(/^[0-9+()\s-]*$/, 'Teléfono inválido.'),
+  timezone: z.enum(['America/Mexico_City', 'America/Cancun', 'America/Tijuana', 'America/Hermosillo', 'America/Mazatlan', 'America/Chihuahua']),
+  expectedVersion: z.number().int().nonnegative(),
+  receiptFooter: z.string().trim().max(200).default(''),
+  hours: z.string().trim().max(400).default(''),
+  taxBps: z.number().int().min(0).max(10000).default(0),
+  taxIncluded: z.boolean().default(true),
+  dateFormat: z.enum(['dd/MM/yyyy', 'yyyy-MM-dd']).default('dd/MM/yyyy'),
+}).strict();
+
+export type RestaurantInput = z.input<typeof restaurantInputSchema>;
+export interface Restaurant {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  timezone: RestaurantInput['timezone'];
+  currency: 'MXN';
+  version: number;
+  updatedAt: string;
+  receiptFooter: string;
+  hours: string;
+  taxBps: number;
+  taxIncluded: boolean;
+  dateFormat: 'dd/MM/yyyy' | 'yyyy-MM-dd';
+}
+export interface SystemStatus {
+  appVersion: string;
+  databasePath: string;
+  schemaVersion: number;
+  integrity: 'ok';
+  journalMode: string;
+  installationId: string;
+  networkEnabled: false;
+  restaurant: Restaurant | null;
+}
+export type ErrorCode = 'VALIDATION' | 'CONFLICT' | 'INTERNAL' | 'FORBIDDEN' | 'UNAUTHENTICATED' | 'RATE_LIMIT' | 'PASSWORD_CHANGE_REQUIRED';
+export type Result<T> = { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } };
+export interface DesktopApi {
+  getStatus(): Promise<Result<SystemStatus>>;
+  saveRestaurant(input: RestaurantInput): Promise<Result<Restaurant>>;
+  authState(): Promise<Result<AuthState>>;
+  bootstrap(input: BootstrapInput): Promise<Result<BootstrapResult>>;
+  login(input: LoginInput): Promise<Result<AuthState>>;
+  logout(): Promise<Result<AuthState>>;
+  listUsers(): Promise<Result<UserSummary[]>>;
+  saveUser(input: SaveUserInput): Promise<Result<UserSummary>>;
+  changePassword(input: ChangePasswordInput): Promise<Result<AuthState>>;
+  recoverOwner(input: RecoveryInput): Promise<Result<void>>;
+  rotateRecovery(input: { currentPassword: string }): Promise<Result<string>>;
+  listAudit(cursor?: AuditCursor): Promise<Result<AuditEntry[]>>;
+  updateStatus(): Promise<Result<UpdateState>>;
+  checkUpdates(): Promise<Result<UpdateState>>;
+  downloadUpdate(): Promise<Result<UpdateState>>;
+  installUpdate(input: { version: string; approved: true }): Promise<Result<UpdateState>>;
+  setUpdateChannel(input: UpdateChannel): Promise<Result<UpdateState>>;
+}
+export const IPC = { status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;

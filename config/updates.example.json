@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "mode": "production",
+  "feeds": { "stable": "", "beta": "" },
+  "publicKeyPem": "",
+  "publisherSubjects": [],
+  "defaultChannel": "stable"
+}

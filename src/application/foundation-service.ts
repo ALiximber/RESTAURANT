@@ -1,0 +1,21 @@
+import type { Connection } from '../infrastructure/database/connection';
+import { restaurantInputSchema, type SystemStatus, type Restaurant } from '../shared/contracts';
+import { RestaurantRepository } from '../infrastructure/database/restaurant-repository';
+
+export class FoundationService {
+  private readonly restaurant: RestaurantRepository;
+  constructor(private readonly db: Connection, private readonly databasePath: string, private readonly appVersion: string) {
+    this.restaurant = new RestaurantRepository(db);
+  }
+  getStatus(): SystemStatus {
+    if (this.db.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('Integridad de SQLite inválida.');
+    const migration = this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number };
+    const installation = this.db.prepare('SELECT id FROM installation WHERE singleton = 1').get() as { id: string };
+    return {
+      appVersion: this.appVersion, databasePath: this.databasePath, schemaVersion: migration.version,
+      integrity: 'ok', journalMode: String(this.db.pragma('journal_mode', { simple: true })),
+      installationId: installation.id, networkEnabled: false, restaurant: this.restaurant.get(),
+    };
+  }
+  saveRestaurant(input: unknown, actorId: string): Restaurant { return this.restaurant.save(restaurantInputSchema.parse(input), actorId); }
+}

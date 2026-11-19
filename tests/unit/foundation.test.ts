@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { openDatabase, loadMigrations, migrate } from '../../src/infrastructure/database/database';
+import { Connection } from '../../src/infrastructure/database/connection';
+import { FoundationService } from '../../src/application/foundation-service';
+import { restaurantInputSchema } from '../../src/shared/contracts';
+import { isTrustedSender, safeResult } from '../../src/electron/security';
+import { parsePesos, sumCents } from '../../src/domain/money';
+
+const migrations = loadMigrations(resolve('src/infrastructure/database/migrations'));
+const valid = { name: 'La Mesa de Prueba', address: 'Calle 10', phone: '55 1234 5678', timezone: 'America/Mexico_City', expectedVersion: 0 } as const;
+let directory: string;
+let connections: Connection[];
+function open(filename = join(directory, 'data', 'test.sqlite')) {
+  const db = openDatabase(filename, migrations); connections.push(db); return db;
+}
+beforeEach(() => { directory = mkdtempSync(join(tmpdir(), 'mesacloud-unit-')); connections = []; });
+afterEach(() => { for (const db of connections) db.close(); rmSync(directory, { recursive: true, force: true }); });
+
+describe('migraciones y persistencia real de SQLite', () => {
+  it('crea una base vacía, habilita WAL y mantiene una identidad estable al reiniciar', () => {
+    let db = open();
+    let service = new FoundationService(db, 'test', '0.1.0');
+    const before = service.getStatus();
+    expect(before).toMatchObject({ restaurant: null, schemaVersion: 4, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(db.pragma('synchronous', { simple: true })).toBe(2);
+    const saved = service.saveRestaurant(valid, 'test-actor');
+    db.close(); connections.pop();
+    db = open(); service = new FoundationService(db, 'test', '0.1.0');
+    expect(service.getStatus().installationId).toBe(before.installationId);
+    expect(service.getStatus().restaurant).toEqual(saved);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(4);
+  });
+
+  it('guarda configuración, auditoría y evento en la misma transacción', () => {
+    const db = open(); const service = new FoundationService(db, 'test', '0.1.0');
+    const saved = service.saveRestaurant(valid, 'test-actor');
+    expect(saved).toMatchObject({ name: valid.name, version: 1, currency: 'MXN' });
+    const audit = db.prepare('SELECT * FROM audit_log').all();
+    const outbox = db.prepare('SELECT * FROM sync_outbox').all();
+    expect(audit).toHaveLength(1); expect(outbox).toHaveLength(1);
+    expect(JSON.parse(String(outbox[0]?.payload_json))).toEqual(saved);
+  });
+
+  it('revierte todos los cambios si falla la publicación en outbox', () => {
+    const db = open(); const service = new FoundationService(db, 'test', '0.1.0');
+    db.exec(`CREATE TRIGGER reject_outbox BEFORE INSERT ON sync_outbox BEGIN SELECT RAISE(ABORT, 'injected failure'); END`);
+    expect(() => service.saveRestaurant(valid, 'test-actor')).toThrow('injected failure');
+    expect(service.getStatus().restaurant).toBeNull();
+    expect(db.prepare('SELECT * FROM audit_log').all()).toHaveLength(0);
+  });
+
+  it('rechaza escrituras obsoletas desde dos conexiones sin perder cambios', () => {
+    const first = new FoundationService(open(), 'test', '0.1.0');
+    const second = new FoundationService(open(), 'test', '0.1.0');
+    first.saveRestaurant(valid, 'test-actor');
+    expect(() => second.saveRestaurant({ ...valid, name: 'Cambio obsoleto' }, 'test-actor')).toThrow('otra ventana');
+    second.saveRestaurant({ ...valid, name: 'Cambio vigente', expectedVersion: 1 }, 'test-actor');
+    expect(first.getStatus().restaurant).toMatchObject({ name: 'Cambio vigente', version: 2 });
+  });
+
+  it('no interpola datos del restaurante dentro de SQL', () => {
+    const db = open(); const service = new FoundationService(db, 'test', '0.1.0');
+    const name = "Mesa'); DROP TABLE restaurant; --";
+    service.saveRestaurant({ ...valid, name }, 'test-actor');
+    expect(service.getStatus().restaurant?.name).toBe(name);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
+  });
+
+  it('rechaza cambios en migraciones ya aplicadas', () => {
+    const db = open();
+    expect(() => migrate(db, [{ ...migrations[0]!, sql: `${migrations[0]!.sql}\n-- changed` }, ...migrations.slice(1)])).toThrow('modificada');
+  });
+
+  it('rechaza una base creada por una versión posterior', () => {
+    const db = open();
+    db.prepare('INSERT INTO schema_migrations VALUES (5, ?, ?, ?)').run('future', 'future', new Date().toISOString());
+    expect(() => migrate(db, migrations)).toThrow('más reciente');
+  });
+
+  it('revierte una migración inválida completa', () => {
+    const db = open();
+    expect(() => migrate(db, [...migrations, { version: 5, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name='should_rollback'").get()).toBeUndefined();
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(4);
+  });
+
+  it('no reemplaza un archivo corrupto con una base vacía', () => {
+    const path = join(directory, 'broken.sqlite');
+    const original = Buffer.from('archivo corrupto de prueba'); writeFileSync(path, original);
+    expect(() => open(path)).toThrow();
+    expect(readFileSync(path)).toEqual(original);
+  });
+
+  it('valida las entradas antes de guardar y limita longitudes', () => {
+    const db = open(); const service = new FoundationService(db, 'test', '0.1.0');
+    for (const input of [null, {}, { ...valid, name: '' }, { ...valid, name: 'a'.repeat(101) }, { ...valid, expectedVersion: -1 }, { ...valid, timezone: 'bad' }, { ...valid, unexpected: 'field' }]) {
+      expect(() => service.saveRestaurant(input, 'test-actor')).toThrow();
+    }
+    expect(service.getStatus().restaurant).toBeNull();
+    expect(restaurantInputSchema.parse({ ...valid, name: '  Mi café  ' }).name).toBe('Mi café');
+  });
+});
+
+describe('frontera de seguridad IPC', () => {
+  const trusted = 'file:///C:/MesaCloud/dist/renderer/index.html';
+  it('solo acepta el documento exacto de la ventana principal', () => {
+    expect(isTrustedSender(trusted, trusted, true)).toBe(true);
+    expect(isTrustedSender(`${trusted}#home`, trusted, true)).toBe(true);
+    for (const untrusted of ['https://example.org/', 'file:///C:/MesaCloud/other.html', `${trusted}?attack=1`, 'not a url']) {
+      expect(isTrustedSender(untrusted, trusted, true)).toBe(false);
+    }
+    expect(isTrustedSender(trusted, trusted, false)).toBe(false);
+  });
+  it('oculta detalles internos de errores al renderer y registra el diagnóstico', () => {
+    const logs: unknown[] = [];
+    const result = safeResult(() => { throw new Error('secret path'); }, error => logs.push(error));
+    expect(result.ok).toBe(false); expect(JSON.stringify(result)).not.toContain('secret path'); expect(logs).toHaveLength(1);
+    expect(safeResult(() => restaurantInputSchema.parse(null), () => {})).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  });
+});
+
+describe('base de importes exactos', () => {
+  it('convierte texto a centavos sin sumar fracciones binarias', () => {
+    expect(parsePesos('0.10')).toBe(10); expect(parsePesos('89.5')).toBe(8950);
+    expect(sumCents([parsePesos('0.10'), parsePesos('0.20')])).toBe(30);
+  });
+  it('rechaza precisión excesiva, negativos, notación exponencial y desbordamientos', () => {
+    for (const value of ['1.005', '-5', '1e3', 'NaN', '1,20', '', '99999999999']) expect(() => parsePesos(value)).toThrow();
+    expect(() => sumCents([Number.MAX_SAFE_INTEGER, 1])).toThrow();
+    expect(() => sumCents([0.5])).toThrow();
+  });
+});

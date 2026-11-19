@@ -1,0 +1,58 @@
+﻿# Arquitectura
+
+## Monolito modular local
+
+```text
+React renderer (sandbox, sin Node)
+  → preload: API tipada y limitada
+  → IPC: WebContents/frame/origen y Zod
+  → LocalApi: sesión y permisos
+  → AuthService / FoundationService / UpdateService
+  → repositorios y adaptadores
+  → Connection SQLite / proveedor NSIS
+```
+
+No se reemplazó Electron, Vite, React ni SQLite. El renderer no conoce SQL, secretos, rutas de escritura ni APIs genéricas de Electron. El contexto de sesión lo construye main desde WebContents. Errores IPC tipados; detalles técnicos solo en el registro local.
+
+## Organización
+
+| Carpeta | Responsabilidad |
+| --- | --- |
+| `src/electron` | Ventana, ciclo de vida, IPC, preload, adaptador electron-updater y red restringida |
+| `src/renderer` | Pantallas y sistema de diseño compartido |
+| `src/shared` | Contratos, esquemas Zod y tipos |
+| `src/application` | Casos de uso, autorización y exclusión de mantenimiento |
+| `src/domain` | Errores y utilidades monetarias exactas |
+| `src/infrastructure/database` | SQLite, repositorios, migraciones y respaldo online |
+| `src/infrastructure/auth` | Derivación/verificación scrypt |
+| `src/infrastructure/updates` | Confianza de manifiestos, Authenticode y snapshots |
+| `tests` | Unitarias, SQLite real y E2E Electron |
+| `scripts` | Desarrollo, build, empaquetado y pruebas de actualización real |
+
+## Persistencia
+
+SQLite STRICT, foreign_keys, WAL, synchronous FULL y busy_timeout de 5 s. Transacciones BEGIN IMMEDIATE; configuración y usuarios usan versión optimista y auditoría/outbox atómicos. UUID y fechas UTC. Migraciones ordenadas con SHA-256; una base futura bloquea un binario antiguo. No se modifica 001 al ampliar el esquema.
+
+001 conserva installation, restaurant, settings, audit_log y sync_outbox. 002 agrega usuarios, roles, permisos, protección del último propietario, limitación de intentos y ajustes del restaurante. 003 agrega el permiso del actualizador. No hay productos ni ventas sembradas. Ver [modelo](docs/DATA_MODEL.md).
+
+Consultas pequeñas síncronas en main; hashing scrypt asíncrono con concurrencia limitada. Antes de reportes pesados, mover consultas a worker/utility process manteniendo el contrato. El snapshot previo a actualizar usa la API online de SQLite y valida integridad/FKs.
+
+## Identidad y permisos
+
+Alta única del propietario, sin contraseña inicial. Hash con sal aleatoria y scrypt N=131072, r=8, p=1. Sesión en memoria por WebContents: 30 min de inactividad y 8 h absolutas. Cierre, suspensión, bloqueo de Windows y reinicio invalidan sesiones. Polling de estado no prolonga actividad.
+
+Propietario: todos los permisos de esta fase, incluidas actualizaciones. Gerente: usuarios operativos, sistema y auditoría; no administra propietarios/gerentes ni modifica configuración. Cajero/mesero/cocinero: acceso al espacio de trabajo; sus operaciones futuras no están implementadas. Cambios de acceso revocan sesiones; contraseñas temporales obligan cambio. No se puede desactivar el último propietario.
+
+`LocalApi` es el punto obligatorio para cualquier transporte futuro. `FoundationService` es un servicio interno y recibe el actor ya autorizado. Auditar acciones sin incluir contraseñas, hashes ni sesiones.
+
+## Seguridad y actualizaciones
+
+contextIsolation, sandbox y webSecurity habilitados; Node deshabilitado en renderer. Navegación, ventanas externas, webviews y permisos bloqueados. CSP restrictiva; nonce en desarrollo. Renderer sin peticiones remotas. No hay listeners de producción ni servicio LAN.
+
+El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exige manifiesto Ed25519, versión/canal coherentes, tamaño/SHA-512 y Authenticode autorizado. Producción deshabilitada hasta configurar distribución. Descargar no implica instalar; se exige propietario, confirmación de la versión, mantenimiento exclusivo y respaldo válido. Cerrar normalmente no instala. [Detalles y límites](docs/UPDATES.md).
+
+`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 4 añade recuperación y auditoría y sigue sin operaciones financieras. Cualquier nuevo esquema bloquea el reinicio hasta integrar su guard de actividad real; no se afirma cobertura de ventas inexistentes.
+
+## Evolución pendiente
+
+No hay LAN, consumidor de outbox, sincronización cloud, impresión, licencias ni restauración general. LAN requerirá TLS, emparejamiento y autorización por dispositivo. Finanzas requerirán idempotencia, snapshots inmutables y conciliación explícita; nunca last-write-wins para pagos.

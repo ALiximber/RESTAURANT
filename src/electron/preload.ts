@@ -1,0 +1,24 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC, type DesktopApi } from '../shared/contracts';
+
+const api: DesktopApi = Object.freeze({
+  getStatus: () => ipcRenderer.invoke(IPC.status),
+  saveRestaurant: (input: Parameters<DesktopApi['saveRestaurant']>[0]) => ipcRenderer.invoke(IPC.saveRestaurant, input),
+  authState: () => ipcRenderer.invoke(IPC.authState),
+  bootstrap: (input: Parameters<DesktopApi['bootstrap']>[0]) => ipcRenderer.invoke(IPC.bootstrap, input),
+  login: (input: Parameters<DesktopApi['login']>[0]) => ipcRenderer.invoke(IPC.login, input),
+  logout: () => ipcRenderer.invoke(IPC.logout),
+  listUsers: () => ipcRenderer.invoke(IPC.listUsers),
+  saveUser: (input: Parameters<DesktopApi['saveUser']>[0]) => ipcRenderer.invoke(IPC.saveUser, input),
+  changePassword: (input: Parameters<DesktopApi['changePassword']>[0]) => ipcRenderer.invoke(IPC.changePassword, input),
+  recoverOwner: (input: Parameters<DesktopApi['recoverOwner']>[0]) => ipcRenderer.invoke(IPC.recoverOwner, input),
+  rotateRecovery: (input: Parameters<DesktopApi['rotateRecovery']>[0]) => ipcRenderer.invoke(IPC.rotateRecovery, input),
+  listAudit: (cursor?: Parameters<DesktopApi['listAudit']>[0]) => ipcRenderer.invoke(IPC.listAudit, cursor),
+  updateStatus: () => ipcRenderer.invoke(IPC.updateStatus),
+  checkUpdates: () => ipcRenderer.invoke(IPC.checkUpdates),
+  downloadUpdate: () => ipcRenderer.invoke(IPC.downloadUpdate),
+  installUpdate: (input: Parameters<DesktopApi['installUpdate']>[0]) => ipcRenderer.invoke(IPC.installUpdate, input),
+  setUpdateChannel: (input: Parameters<DesktopApi['setUpdateChannel']>[0]) => ipcRenderer.invoke(IPC.setUpdateChannel, input),
+});
+ipcRenderer.on('session:revoked', () => window.dispatchEvent(new Event('mesacloud-session')));
+contextBridge.exposeInMainWorld('mesaCloud', api);

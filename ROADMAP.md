@@ -1,0 +1,51 @@
+# Plan de implementación
+
+Cada fase debe cerrar sus verificaciones antes de iniciar la siguiente. No se considera producto terminado por arrancar en desarrollo.
+
+## Fase 1 — fundamentos
+
+- [x] Repositorio Git, Electron + React + TypeScript + Vite.
+- [x] UI inicial, componentes propios estilo shadcn, Tailwind, Lucide y temas.
+- [x] SQLite, migración 001, configuración real y control de concurrencia optimista.
+- [x] Seguridad de ventana, preload e IPC; auditoría/outbox iniciales.
+- [x] Vitest y Playwright con perfiles temporales.
+- [x] Scripts de construcción de ejecutable e instalador NSIS.
+- [x] Instalador .exe generado, paquete y programa instalado probados; desinstalación y conservación de marcador AppData verificadas. Evidencia en TESTING.md.
+
+## Fase 2 — aplicación base
+
+- [x] Alta inicial del propietario sin credenciales predefinidas.
+- [x] Scrypt parametrizado, limitación persistente de intentos y sesiones revocables.
+- [x] Roles y permisos en backend; auditoría con actor y consulta.
+- [x] Configuración ampliada y gestión de usuarios, con cambio de contraseña temporal obligatorio.
+- [x] Pruebas de bootstrap único, sesión, cierre, permisos, migración y persistencia.
+- [x] Sistema de diseño coherente, contraste, accesibilidad automatizada, componentes reutilizables y bases táctiles.
+- [x] React HMR y reinicio controlado de main/preload comprobados mediante ediciones reales.
+- [x] Arquitectura de actualizaciones y prueba real NSIS local con reinicio autorizado, respaldo y conservación de datos.
+- [ ] Configuración comercial de distribución, certificados y pruebas en Windows limpio.
+- [x] Corrección 0.2.1 de límites por fallos y revocación de accesos pendientes. Recuperación del propietario con clave offline rotatoria, migración 004 y auditoría histórica paginada.
+- [ ] Cierre de Fase 2 sujeto a la prueba del instalador de distribución en un Windows limpio. Logo, impresión y firma comercial quedan para entregas posteriores.
+
+## Fase 3 — punto de venta
+
+Categorías, productos, variantes, pedidos con snapshots históricos, cantidades, descuentos autorizados, pagos parciales/divididos idempotentes y tickets de 58/80 mm por impresión Windows. Terminal externa solo registra un pago ya efectuado; nunca declara autorización bancaria.
+
+Integrar actividad de pedidos/cobros/caja en OperationGate antes de habilitar actualización del nuevo esquema. Nunca reiniciar con operaciones activas sin autorización; no quitar la protección del esquema desconocido.
+
+## Fase 4 — restaurante
+
+Áreas y mesas, cuentas, comandas y KDS con máquina de estados e historial. Probar adiciones después de enviar a cocina, cancelaciones autorizadas y cierre de mesa.
+
+## Fase 5 — administración
+
+Caja, ingresos/retiros, corte verificable, inventario y movimientos, reportes sobre datos reales, usuarios y auditoría consultable. Recetas se integrarán después de validar inventario manual.
+
+## Fase 6 — red local
+
+API LAN opcional, HTTPS con certificado instalado/confiable, emparejamiento, permisos de dispositivo, WebSocket autenticado, recuperación tras desconexión y control de versiones. Probar con dispositivos reales en LAN sin internet. Firewall con alcance de red privada, nunca exposición pública.
+
+## Fase 7 — producto distribuible
+
+Licencias offline firmadas con clave pública empaquetada y generador privado separado. Respaldo SQLite online, agenda, historial, validación y restauración con confirmación y rollback seguro. Pruebas de restauración real. Firma de código, instalador final, migraciones de actualización, desinstalación sin pérdida de datos y pruebas en Windows limpio.
+
+La construcción preliminar de instalador en fase 1 valida la arquitectura de distribución, no significa que esta fase 7 esté implementada.

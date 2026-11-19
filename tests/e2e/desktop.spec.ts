@@ -1,0 +1,234 @@
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import AxeBuilder from '@axe-core/playwright';
+
+const ownerPassword = 'Propietaria-prueba-2026!';
+
+let profile: string;
+let application: ElectronApplication | undefined;
+const rendererErrors: string[] = [];
+async function launch(authenticate = true) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => key !== 'ELECTRON_RUN_AS_NODE' && key !== 'MESACLOUD_DEV_URL' && value !== undefined)) as Record<string, string>;
+  const executablePath = process.env.MESACLOUD_PACKAGED_EXE;
+  if (executablePath) {
+    for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key];
+    env.Path = join(process.env.SystemRoot!, 'System32');
+  }
+  application = await electron.launch({
+    ...(executablePath ? { executablePath } : {}),
+    args: [...(executablePath ? [] : [resolve('.')]), `--mesacloud-test-profile=${profile}`],
+    env,
+  });
+  const page = await application.firstWindow();
+  page.on('pageerror', error => rendererErrors.push(error.message));
+  await expect(page.getByRole('heading', { name: /Crea la cuenta propietaria|Inicia sesión/ })).toBeVisible();
+  if (authenticate) {
+    if (await page.getByRole('heading', { name: 'Crea la cuenta propietaria' }).isVisible()) {
+      await page.getByLabel('Tu nombre', { exact: true }).fill('Ana Propietaria');
+      await page.getByLabel('Usuario', { exact: true }).fill('ana');
+      await page.getByLabel('Contraseña', { exact: true }).fill(ownerPassword);
+      await page.getByLabel('Confirma la contraseña', { exact: true }).fill(ownerPassword);
+      await page.getByRole('button', { name: 'Crear cuenta propietaria' }).click();
+      await page.getByRole('button', { name: 'Ya guardé mi clave' }).click();
+    } else await signIn(page, 'ana', ownerPassword);
+    await expect(page.getByRole('heading', { name: /Un buen servicio|Bienvenido a/ })).toBeVisible();
+  }
+  return page;
+}
+test.beforeEach(async () => { profile = await mkdtemp(join(tmpdir(), 'mesacloud-e2e-')); rendererErrors.length = 0; });
+test.afterEach(async () => {
+  await application?.close().catch(() => {}); application = undefined;
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  expect(rendererErrors).toEqual([]);
+});
+
+test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
+  let page = await launch();
+  await page.context().setOffline(true);
+  await expect(page.getByText('Conectada', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Punto de venta' })).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('inicio.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Configurar mi establecimiento' }).click();
+  await page.getByLabel('Nombre comercial').fill('Café de integración');
+  await page.getByLabel('Dirección', { exact: true }).fill('Av. México 123');
+  await page.getByLabel('Teléfono', { exact: true }).fill('55 1234 5678');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByRole('status')).toHaveText('Los datos de tu establecimiento se guardaron correctamente.');
+  await application!.close(); application = undefined;
+  page = await launch();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Café de integración' })).toBeVisible();
+  await expect(page.locator('.hero-card')).toHaveClass(/hero-compact/);
+  await page.getByRole('button', { name: 'Ver mi establecimiento' }).click();
+  await expect(page.getByLabel('Dirección', { exact: true })).toHaveValue('Av. México 123');
+  await page.getByRole('button', { name: 'Sistema', exact: true }).click();
+  await expect(page.getByText('WAL', { exact: true })).toBeVisible();
+  await expect(page.getByText(join(profile, 'data', 'mesacloud.sqlite'), { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('sistema.png'), fullPage: true });
+});
+
+test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', async ({}, testInfo) => {
+  const page = await launch();
+  const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
+  expect(sandboxedRenderers.length).toBeGreaterThan(0);
+  expect(sandboxedRenderers.every(Boolean)).toBe(true);
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
+  expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  const state = await page.evaluate(() => window.mesaCloud!.getStatus());
+  expect(state).toMatchObject({ ok: true, data: { restaurant: null } });
+  await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+  await expect(page.locator('html')).toHaveClass('dark');
+  await page.screenshot({ path: testInfo.outputPath('oscuro.png'), fullPage: true });
+  await page.setViewportSize({ width: 820, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('compacto.png'), fullPage: true });
+});
+
+test('recupera el último guardado tras terminar el proceso inesperadamente', async () => {
+  let page = await launch();
+  await page.getByRole('button', { name: 'Configurar mi establecimiento' }).click();
+  await page.getByLabel('Nombre comercial').fill('Persistencia ante cierre');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  const process = application!.process();
+  const exited = new Promise<void>(resolve => process.once('exit', () => resolve()));
+  // On Windows Playwright may wrap Electron; terminate this test's complete tree.
+  if (globalThis.process.platform === 'win32') execFileSync('taskkill', ['/PID', String(process.pid), '/T', '/F'], { windowsHide: true });
+  else process.kill('SIGKILL');
+  await exited;
+  application = undefined;
+  page = await launch();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Persistencia ante cierre' })).toBeVisible();
+  const result = await page.evaluate(() => window.mesaCloud!.getStatus());
+  expect(result).toMatchObject({ ok: true, data: { integrity: 'ok', restaurant: { name: 'Persistencia ante cierre', version: 1 } } });
+});
+
+async function signIn(page: Page, username: string, password: string) {
+  await expect(page.getByRole('heading', { name: 'Inicia sesión' })).toBeVisible();
+  await page.getByLabel('Usuario', { exact: true }).fill(username);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+}
+async function checkAccessibility(page: Page) {
+  // Electron has a single frameless renderer; no auxiliary browser target is supported.
+  const result = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(result.violations.map(item => ({ id: item.id, nodes: item.nodes.map(node => ({ target: node.target, message: node.failureSummary })) }))).toEqual([]);
+}
+
+test('acceso inicial y controles protegidos sin sesión', async ({}, testInfo) => {
+  const page = await launch(false);
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => window.mesaCloud!.getStatus())).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+  expect(await page.evaluate(() => window.mesaCloud!.listUsers())).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+  await page.screenshot({ path: testInfo.outputPath('alta-propietario.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+  await checkAccessibility(page);
+});
+
+test('administra un usuario real, obliga cambiar contraseña y aplica permisos', async ({}, testInfo) => {
+  const page = await launch();
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Usuarios y permisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Agregar usuario', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByLabel('Nombre de la persona', { exact: true }).fill('Luis Caja');
+  await page.getByLabel('Nombre de usuario', { exact: true }).fill('luis.caja');
+  await page.getByLabel('Contraseña temporal', { exact: true }).fill('Temporal-local-2026!');
+  await page.getByRole('button', { name: 'Guardar usuario' }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Luis Caja luis.caja' })).toBeVisible();
+  await checkAccessibility(page);
+  await page.screenshot({ path: testInfo.outputPath('usuarios.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  await signIn(page, 'luis.caja', 'Temporal-local-2026!');
+  await expect(page.getByRole('heading', { name: 'Cambia tu contraseña temporal' })).toBeVisible();
+  expect(await page.evaluate(() => window.mesaCloud!.getStatus())).toMatchObject({ ok: false, error: { code: 'PASSWORD_CHANGE_REQUIRED' } });
+  await page.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-local-2026!');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('Mi-frase-personal-2026!');
+  await page.getByLabel('Confirma la nueva contraseña', { exact: true }).fill('Mi-frase-personal-2026!');
+  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await signIn(page, 'luis.caja', 'Mi-frase-personal-2026!');
+  await expect(page.getByRole('heading', { name: 'Un buen servicio empieza aquí.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Usuarios y permisos', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: 'Intento sin permiso', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }))).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  await page.getByRole('button', { name: 'Establecimiento', exact: true }).click();
+  await expect(page.getByLabel('Nombre comercial')).toBeDisabled();
+  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  await signIn(page, 'ana', ownerPassword);
+  await page.getByRole('button', { name: 'Usuarios y permisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar a Luis Caja' }).click();
+  await page.getByLabel('Estado de acceso').selectOption('inactive');
+  await page.getByRole('button', { name: 'Guardar usuario' }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar cambios de acceso' })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar cambios de acceso' }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Inactivo', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Registro de actividad' }).click();
+  await expect(page.getByRole('cell', { name: 'user.updated', exact: true })).toBeVisible();
+});
+
+test('recupera al propietario con la clave inicial estando sin conexión', async () => {
+  const page = await launch(false);
+  await page.context().setOffline(true);
+  await page.getByLabel('Tu nombre', { exact: true }).fill('Propietaria local');
+  await page.getByLabel('Usuario', { exact: true }).fill('propietaria');
+  await page.getByLabel('Contraseña', { exact: true }).fill(ownerPassword);
+  await page.getByLabel('Confirma la contraseña', { exact: true }).fill(ownerPassword);
+  await page.getByRole('button', { name: 'Crear cuenta propietaria' }).click();
+  const key = await page.locator('code').innerText();
+  expect(key).toMatch(/^[0-9a-f]{64}$/);
+  await page.getByRole('button', { name: 'Ya guardé mi clave' }).click();
+  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  await page.getByRole('button', { name: 'Recuperar cuenta propietaria' }).click();
+  await page.getByLabel('Usuario', { exact: true }).fill('propietaria');
+  await page.getByLabel('Clave de recuperación', { exact: true }).fill(key);
+  const replacement = 'Credencial-recuperada-2026!';
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill(replacement);
+  await page.getByLabel('Confirma la contraseña', { exact: true }).fill(replacement);
+  await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+  await signIn(page, 'propietaria', replacement);
+  await expect(page.getByRole('heading', { name: 'Un buen servicio empieza aquí.' })).toBeVisible();
+});
+
+test('legibilidad, teclado, diálogos y resoluciones con ambos temas', async ({}, testInfo) => {
+  const page = await launch();
+  await checkAccessibility(page);
+  await page.getByRole('button', { name: 'Configurar mi establecimiento' }).click();
+  await checkAccessibility(page);
+  await page.getByLabel('Nombre comercial').fill('MesaCloud de prueba');
+  await page.getByLabel('Horarios de atención').fill('Lunes a sábado, 9:00 a 20:00');
+  await page.getByLabel('Mensaje al pie del ticket').fill('Gracias por tu visita');
+  await page.getByLabel('Formato de fecha').selectOption('yyyy-MM-dd');
+  await page.getByLabel('Tasa de impuesto').selectOption('1600');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByRole('status')).toContainText('se guardaron correctamente');
+  await page.getByRole('button', { name: 'Inicio', exact: true }).click();
+  await expect(page.locator('.hero-card')).toHaveClass(/hero-compact/);
+  await page.screenshot({ path: testInfo.outputPath('inicio-configurado.png'), fullPage: true });
+  for (const dark of [false, true]) {
+    if (dark) await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+    for (const width of [1440, 1024, 820, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await checkAccessibility(page);
+      if (width === 390 || width === 1440) await page.screenshot({ path: testInfo.outputPath(`${dark ? 'oscuro' : 'claro'}-${width}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.getByRole('button', { name: 'Usuarios y permisos', exact: true }).click();
+  const opener = page.getByRole('button', { name: 'Agregar usuario', exact: true });
+  await opener.click(); await checkAccessibility(page);
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => Boolean(document.querySelector('dialog[open]')?.contains(document.activeElement)))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible(); await expect(opener).toBeFocused();
+  await page.getByRole('button', { name: 'Sistema', exact: true }).click();
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => window.mesaCloud!.getStatus())).toMatchObject({ ok: true, data: { restaurant: { taxBps: 1600, receiptFooter: 'Gracias por tu visita', dateFormat: 'yyyy-MM-dd' } } });
+  await page.getByRole('button', { name: 'Actualizaciones', exact: true }).click();
+  await expect(page.getByText('La distribución de actualizaciones aún no está configurada.', { exact: false })).toBeVisible();
+  await checkAccessibility(page);
+});

@@ -1,0 +1,50 @@
+import type { AuthService } from './auth-service';
+import type { FoundationService } from './foundation-service';
+import { IPC } from '../shared/contracts';
+import { AppError } from '../domain/errors';
+import type { UpdateService } from './update-service';
+import { installUpdateSchema, updateChannelSchema } from '../shared/updates';
+
+/** All transports must enter here. The context is supplied by main, never by renderer data. */
+export class LocalApi {
+  constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService) {}
+  async execute(context: string, channel: string, input?: unknown): Promise<unknown> {
+    switch (channel) {
+      case IPC.authState: return this.auth.state(context);
+      case IPC.bootstrap: return this.auth.bootstrap(context, input);
+      case IPC.login: return this.auth.login(context, input);
+      case IPC.logout: return this.auth.logout(context);
+      case IPC.changePassword: return this.auth.changePassword(context, input);
+      case IPC.listUsers: return this.auth.listUsers(context);
+      case IPC.saveUser: return this.auth.saveUser(context, input);
+      case IPC.recoverOwner: return this.auth.recoverOwner(context, input);
+      case IPC.rotateRecovery: return this.auth.rotateRecovery(context, input);
+      case IPC.listAudit: return this.auth.listAudit(context, input);
+      case IPC.updateStatus:
+        this.auth.require(context, 'system.read', false); return this.updates?.status();
+      case IPC.checkUpdates:
+        this.auth.require(context, 'updates.manage'); return this.updates?.check();
+      case IPC.downloadUpdate:
+        this.auth.recordMaintenanceAction(context, 'updates.download_requested', {}); return this.updates?.download();
+      case IPC.setUpdateChannel: {
+        const actor = this.auth.require(context, 'updates.manage');
+        return this.updates?.channel(updateChannelSchema.parse(input), actor.user.id);
+      }
+      case IPC.installUpdate: {
+        this.auth.require(context, 'updates.manage'); const value = installUpdateSchema.parse(input);
+        this.auth.recordMaintenanceAction(context, 'updates.install_authorized', { version: value.version });
+        return this.updates?.install(value.version, () => { this.auth.require(context, 'updates.manage'); });
+      }
+      case IPC.saveRestaurant: {
+        const identity = this.auth.require(context, 'restaurant.write');
+        return this.foundation.saveRestaurant(input, identity.user.id);
+      }
+      case IPC.status: {
+        const identity = this.auth.require(context, 'workspace.read');
+        const status = this.foundation.getStatus();
+        return identity.permissions.includes('system.read') ? status : { ...status, databasePath: '', installationId: '' };
+      }
+      default: throw new AppError('FORBIDDEN', 'Operación no autorizada.');
+    }
+  }
+}

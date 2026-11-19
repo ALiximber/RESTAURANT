@@ -1,0 +1,109 @@
+﻿# Validación de MesaCloud Local 0.2.1
+
+Pruebas ejecutadas el 18 de noviembre de 2026 en Windows 10 Pro x64, compilación 19045. Se utilizaron perfiles temporales y la instalación de pruebas con identidad NSIS propia.
+
+| Prueba | Resultado |
+| --- | --- |
+| TypeScript y compilación Electron/Vite | Aprobados |
+| Vitest con el runtime de Electron | 46 aprobadas en 3 archivos |
+| Playwright sobre los bundles de producción | 7 aprobadas |
+| Playwright sobre el ejecutable Windows empaquetado | Las mismas 7 aprobadas con el PATH del proceso limitado a System32 |
+| HMR y reinicio de main/preload | Aprobados en una copia independiente |
+| Construcción de NSIS x64 | Instalador 0.2.1 generado, Authenticode sin firma |
+
+Las regresiones ejecutaron 100 accesos consecutivos con scrypt real, saturación y expiración de los límites, revocación durante autenticación, cancelación de alta y recuperación, rotación y consumo de claves, conservación del nombre del actor y paginación con fechas iguales. La suite E2E recuperó al propietario sin conexión y verificó los flujos de empleados, permisos, configuración y persistencia de la fase anterior.
+
+La compilación produjo `release/MesaCloud-Local-0.2.1-Setup.exe` (125280027 bytes). SHA-256 `793CBF4E3B3FCA5594D16E41081FB0D6CECB5C34F532BF64F28C5B24DF6FFD30`. La evidencia local está en `artifacts/unit-0.2.1.log`, `e2e-0.2.1.log`, `packaged-0.2.1.log`, `dev-0.2.1.log`, `build-windows-0.2.1.log` y `release-0.2.1.json`, todos bajo `artifacts/`.
+
+## Actualización y persistencia
+
+El producto NSIS de pruebas se instaló con esquema 3 y se actualizó al esquema 4. Se verificaron la identidad de instalación, el acceso del propietario, los ajustes del restaurante y la creación del respaldo previo. Se apagó el servidor, se guardó otro cambio y se desinstaló el producto de prueba. Al abrir la base preservada en modo de solo lectura se recuperó el último nombre guardado.
+
+Dos intentos expusieron problemas en el verificador. El primero conservó en caché la cabecera ASAR tras reemplazar el archivo. El segundo reutilizó una descarga válida de la corrida anterior. La repetición con relectura de cabecera y directorio de caché exclusivo aprobó todas las comprobaciones. Evidencia en `artifacts/update-live-I0KJ9o/results.json` y `artifacts/update-0.2.1-isolated.log`. Para probar la migración, conservar el instalador de pruebas anterior con esquema 3 y ejecutar `node scripts/build-update-fixtures.mjs --target-only` después de compilar la versión nueva.
+
+También se extrajeron del instalador de distribución su ejecutable y `resources/app.asar`. Ambos hashes coinciden con el paquete que aprobó las 7 E2E. Comparación en `artifacts/installer-payload-0.2.1.json`.
+
+## Criterio abierto para Windows limpio
+
+Hyper-V denegó el acceso a la sesión de pruebas y Windows Sandbox no estuvo disponible. El equipo anfitrión tiene Node y Docker instalados. La validación del instalador de distribución requiere una VM o una instalación limpia de Windows. En una VM desechable sin esas dependencias, instalar 0.2.1 y guardar un restaurante, reiniciar y comprobar los datos. Desde otro snapshot limpio, instalar 0.2.0, crear datos, actualizar con el instalador 0.2.1 y comprobar la misma identidad y configuración. Tras desinstalar y reinstalar, confirmar el último guardado y el acceso del propietario.
+
+## Evidencia histórica de 0.2.0
+
+Ejecución: 2026-11-18, Windows 10 x64 build 19045, Node de desarrollo 26.13.0, Electron 45.3.4 / Node 24.22.3. No es una certificación de todos los Windows.
+
+## Resultados
+
+| Comprobación | Resultado |
+| --- | --- |
+| TypeScript estricto | Sin errores |
+| Vitest | 36 pruebas aprobadas |
+| Playwright sobre Electron con bundles de producción | 6 pruebas aprobadas |
+| Ejecutable empaquetado Windows 0.2.0 | Las mismas 6 E2E aprobadas, sin Vite y con perfiles aislados |
+| Construcción NSIS 0.2.0 | Instalador generado localmente, sin publicar y sin firma comercial |
+| Desarrollo real React/CSS/main/preload | HMR y reinicios con persistencia aprobados; error de compilación conserva proceso anterior |
+| Accesibilidad automatizada | Sin infracciones axe en estados examinados, ambos temas |
+| Resoluciones renderer | 390, 820, 1024 y 1440 px sin desbordamiento horizontal de página |
+| Auditoría de dependencias de producción | 0 vulnerabilidades reportadas |
+| Actualización real NSIS | test.1 → test.2, firma de manifiesto, progreso, confirmación y conservación de SQLite comprobados |
+
+El diseño a 390 px es preparación responsive del renderer; el mínimo actual de ventana Electron sigue en 820 px. Axe no sustituye revisión completa con lectores de pantalla, usuarios ni dispositivos táctiles físicos.
+
+## Cobertura
+
+- SQLite real: WAL, claves foráneas, integridad, identidad, auditoría/outbox, conflictos optimistas, SQL parametrizado, migraciones, corrupción y rollback. Migración desde 001 conserva identidad/configuración.
+- Autenticación: bootstrap único, hash seguro, bloqueo persistente, expiración, permisos, revocación, protección del último propietario, cambio obligatorio de contraseña y rechazo de escalamiento de roles.
+- E2E: guardar offline, cerrar/reabrir, crash del proceso, sandbox, payloads inválidos, alta y desactivación de usuario real, acceso con contraseña temporal, permisos backend, formulario de solo lectura, auditoría, temas, foco/teclado/Escape y pantalla de actualizaciones deshabilitadas.
+- Supervisor dev: edición real y temporal de React/CSS conserva el formulario y PID; cambios main/preload reinician y conservan datos; sintaxis inválida conserva la instancia anterior. Archivos restaurados al terminar.
+- Confianza: firma Ed25519 inválida, canal/versión mínima/downgrade, SHA-512, archivo sin Authenticode, HTTP público y uso no autorizado de local-test.
+- Mantenimiento: rechazo de operaciones pendientes y bloqueo de ventas inyectado en prueba unitaria; respaldo fallido y error del motor durante respaldo no instalan. No hay POS real en esta fase.
+- Snapshot: copia online de SQLite abierta, integridad/FKs y reapertura con recuperación de un registro real.
+
+Las pruebas del adaptador de orquestación usan un motor de prueba y están identificadas como tales. La prueba adicional NSIS instala y actualiza binarios reales de un producto separado con AppId propio.
+
+## Actualización real aislada
+
+Se instalaron las versiones `0.2.1-test.1` y `0.2.1-test.2` de MesaCloud Update Test en artifacts, con perfil exclusivo y servidor loopback. La aplicación instalada rechazó firma, metadatos y archivo alterados; descargó la versión válida mostrando progreso. Cerrar normalmente y cancelar el diálogo no instalaron. La confirmación explícita actualizó a test.2 y conservó identidad, propietario y configuración, con snapshot previo. Al apagar el servidor, el guardado local siguió funcionando. El producto de prueba se desinstala al terminar.
+
+No se usó certificado comercial válido. Local-test omite Authenticode bajo restricciones de versión/perfil/loopback y mantiene Ed25519. Producción exige ambas firmas. No se verificó infraestructura pública, SmartScreen ni redes corporativas.
+
+## Reproducir
+
+```powershell
+npm.cmd ci
+npm.cmd run check
+npm.cmd run test:dev
+npm.cmd run dist:win
+npm.cmd run test:packaged
+npm.cmd run test:updates:build
+npm.cmd run test:updates:live
+```
+
+No ejecutar test:dev mientras se editan los mismos archivos. No compartir perfiles de automatización con datos reales. El test offline de UI corta el contexto Chromium; el de actualizaciones apaga el servidor real. No se desconectó físicamente el equipo. Terminar un proceso no reproduce un corte eléctrico.
+
+## Evidencia local
+
+- `artifacts/check-0.2.0.log`: tipos, 36 pruebas y 6 E2E.
+- `artifacts/build-windows-0.2.0.log`, `artifacts/packaged-tests-0.2.0.log` y `artifacts/release-0.2.0.json`: build final, 6 E2E del paquete y checksum del instalador.
+- `artifacts/dev-live-final.log` y `artifacts/dev-live.log`: HMR y reinicio real.
+- `artifacts/update-fixtures-build.log`: instaladores de prueba.
+- `artifacts/update-live-final.log` y `artifacts/update-live-*/results.json`: actualización real y perfil/snapshot de evidencia.
+- `artifacts/dependency-production-0.2.0.json`, `artifacts/dependency-audit.json`: auditorías.
+- `test-results/` y `playwright-report/index.html`: capturas reales y reporte de la última corrida E2E.
+
+La última repetición con el código definitivo guardó sus resultados en `artifacts/update-live-mOyK5f/results.json`.
+
+Artefactos excluidos de Git. No contienen datos del restaurante real. La clave de prueba es efímera, está fuera del feed y de los paquetes, y no sirve para distribución comercial.
+
+## Instalador final
+
+`release/MesaCloud-Local-0.2.0-Setup.exe`, 125277801 bytes, sin firma comercial.
+
+SHA-256: `212454A954F0E7692EC25EBE4B73390A48C3C2DB4AFA651D6DDE7BFB0E00A2E3`.
+
+## Historial y límites
+
+0.1.0 tuvo 14 pruebas unitarias y 3 E2E; estas últimas también pasaron sobre su paquete y su instalación NSIS, con desinstalación y preservación de marcador AppData. Esa evidencia histórica no se presenta como instalación de 0.2.0 sobre datos del usuario.
+
+`scripts/test-installer.ps1` rechaza ejecutarse cuando existe instalación/perfil/acceso directo del producto real. No se repitió sobre el perfil existente del usuario. La actualización automatizada usa exclusivamente MesaCloud Update Test.
+
+No implementado/probado: ventas, pagos, caja, impresión física, LAN, licencias, restauración operativa general o recuperación eléctrica. No hay rollback automático. API SQLite experimental y 12 avisos altos en herramientas de desarrollo: [seguridad](docs/SECURITY.md).
