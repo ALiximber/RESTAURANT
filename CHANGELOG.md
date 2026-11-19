@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.3.0-alpha.2 · Entrega 3.2
+
+- Incorpora el POS offline con catálogo táctil, favoritos por usuario, selección de opciones y edición de pedidos.
+- Guarda el folio, responsable, historial de modificaciones, importes en centavos y condiciones fiscales en SQLite. La migración 006 conserva el catálogo existente.
+- Valida permisos, controla escrituras concurrentes y reconoce reintentos. Los estados disponibles son abierto, suspendido, pendiente de pago y cancelado.
+- Añade pruebas de migración desde 3.1, recuperación tras cierre forzado, permisos, cálculos y preparación para cobro.
+
 ## 0.3.0-alpha.1 · Entrega 3.1
 
 Catálogo administrativo offline, con control de versiones por registro, importes en centavos, auditoría y respaldo previo al cambio de esquema. El permiso `catalog.manage` corresponde a propietario y gerente. Paquete de revisión local.

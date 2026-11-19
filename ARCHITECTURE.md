@@ -41,7 +41,7 @@ Consultas pequeñas síncronas en main; hashing scrypt asíncrono con concurrenc
 
 Alta única del propietario, sin contraseña inicial. Hash con sal aleatoria y scrypt N=131072, r=8, p=1. Sesión en memoria por WebContents: 30 min de inactividad y 8 h absolutas. Cierre, suspensión, bloqueo de Windows y reinicio invalidan sesiones. Polling de estado no prolonga actividad.
 
-Propietario: todos los permisos de esta fase, incluidas actualizaciones. Gerente: usuarios operativos, sistema y auditoría; no administra propietarios/gerentes ni modifica configuración. Cajero/mesero/cocinero: acceso al espacio de trabajo; sus operaciones futuras no están implementadas. Cambios de acceso revocan sesiones; contraseñas temporales obligan cambio. No se puede desactivar el último propietario.
+Propietario: todos los permisos de esta fase, incluidas actualizaciones. Gerente: usuarios operativos, sistema y auditoría; no administra propietarios/gerentes ni modifica configuración. El cajero opera pedidos y el mesero únicamente los suyos. El cocinero tiene acceso al espacio de trabajo. El POS exige `orders.work` y las cancelaciones y descuentos exigen `orders.supervise`. Cambios de acceso revocan sesiones; contraseñas temporales obligan cambio. No se puede desactivar el último propietario.
 
 `LocalApi` es el punto obligatorio para cualquier transporte futuro. `FoundationService` es un servicio interno y recibe el actor ya autorizado. Auditar acciones sin incluir contraseñas, hashes ni sesiones.
 
@@ -51,7 +51,7 @@ contextIsolation, sandbox y webSecurity habilitados; Node deshabilitado en rende
 
 El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exige manifiesto Ed25519, versión/canal coherentes, tamaño/SHA-512 y Authenticode autorizado. Producción deshabilitada hasta configurar distribución. Descargar no implica instalar; se exige propietario, confirmación de la versión, mantenimiento exclusivo y respaldo válido. Cerrar normalmente no instala. [Detalles y límites](docs/UPDATES.md).
 
-`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 4 añade recuperación y auditoría y sigue sin operaciones financieras. Cualquier nuevo esquema bloquea el reinicio hasta integrar su guard de actividad real; no se afirma cobertura de ventas inexistentes.
+`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 6 consulta los pedidos abiertos o pendientes de pago antes de entrar en mantenimiento. Los suspendidos y cancelados permiten la actualización. Un esquema desconocido bloquea el reinicio.
 
 ## Evolución pendiente
 

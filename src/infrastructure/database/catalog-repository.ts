@@ -13,8 +13,8 @@ import type { Connection } from './connection';
 
 export class CatalogRepository {
   constructor(private readonly db: Connection) {}
-  list(input: unknown): CatalogPage {
-    const { search, category, status, page } = filterSchema.parse(input);
+  list(input: unknown, pos = false): CatalogPage {
+    const { search, category, status, page, favorites } = filterSchema.parse(input);
     const categories = this.db
       .prepare(
         'SELECT id,name,icon,position,active,version FROM category ORDER BY position,name COLLATE NOCASE,id',
@@ -22,14 +22,15 @@ export class CatalogRepository {
       .all()
       .map((row) => ({ ...row, active: Boolean(row.active) }) as Category);
     const where = `FROM product p JOIN category c ON c.id=p.category_id
-      WHERE (?='' OR p.category_id=?) AND (instr(lower(p.name),lower(?)) OR instr(lower(p.sku),lower(?)))
+      WHERE (?=0 OR (c.active=1 AND p.active=1)) AND (? IS NULL OR p.id IN(SELECT value FROM json_each(?))) AND (?='' OR p.category_id=?) AND (instr(lower(p.name),lower(?)) OR instr(lower(p.sku),lower(?)))
       AND (?='all' OR (?='active' AND p.active=1) OR (?='inactive' AND p.active=0)
       OR (?='available' AND p.active=1 AND p.available=1 AND c.active=1))`;
-    const args = [category, category, search, search, status, status, status, status];
+    const ids = favorites ? JSON.stringify(favorites) : null;
+    const args = [+pos, ids, ids, category, category, search, search, status, status, status, status];
     const total = Number(this.db.prepare('SELECT count(*) AS n ' + where).get(...args)?.n);
     const products = this.db
       .prepare(
-        'SELECT p.id,p.name,p.description,p.category_id AS categoryId,p.sku,p.price,p.image,p.active,p.available,p.variants,p.extras,p.version ' +
+        'SELECT p.id,p.name,p.description,p.category_id AS categoryId,p.sku,p.price,p.tax_rate AS taxRate,p.image,p.active,p.available,p.variants,p.extras,p.version ' +
           where +
           ' ORDER BY p.name COLLATE NOCASE,p.id LIMIT ? OFFSET ?',
       )
@@ -44,7 +45,7 @@ export class CatalogRepository {
             extras: JSON.parse(String(row.extras)),
           }) as Product,
       );
-    return { categories, products, total };
+    return { categories:pos?categories.filter(c=>c.active):categories, products, total };
   }
   saveCategory(input: unknown, actor: string) {
     const item = categorySchema.parse(input);
@@ -68,10 +69,10 @@ export class CatalogRepository {
         throw new AppError('CONFLICT', 'El SKU ya está en uso.');
       this.db
         .prepare(
-          `INSERT INTO product(id,category_id,name,description,sku,price,image,active,available,variants,extras,created_at,updated_at,updated_by,version)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,name=excluded.name,
+          `INSERT INTO product(id,category_id,name,description,sku,price,image,active,available,variants,extras,created_at,updated_at,updated_by,version,tax_rate)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET category_id=excluded.category_id,name=excluded.name,
         description=excluded.description,sku=excluded.sku,price=excluded.price,image=excluded.image,active=excluded.active,available=excluded.available,
-        variants=excluded.variants,extras=excluded.extras,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=excluded.version`,
+        variants=excluded.variants,extras=excluded.extras,tax_rate=excluded.tax_rate,updated_at=excluded.updated_at,updated_by=excluded.updated_by,version=excluded.version`,
         )
         .run(
           item.id,
@@ -89,6 +90,7 @@ export class CatalogRepository {
           now,
           actor,
           item.version + 1,
+          item.taxRate ?? null,
         );
     });
   }

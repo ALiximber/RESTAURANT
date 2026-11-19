@@ -1,4 +1,24 @@
-# Validación de la Entrega 3.1 · 0.3.0-alpha.1
+# Validación de la Entrega 3.2 · 0.3.0-alpha.2
+
+Pruebas en Windows x64 con perfiles aislados, catálogo de prueba y SQLite real. El instalador de revisión está en `artifacts/pos-32-windows/MesaCloud-Local-0.3.0-alpha.2-Setup.exe`. El archivo tiene 125304912 bytes y SHA-256 `E4B9E21CA8F171252F15B2BEF9FBCA515D6EDA974FB955AF2BBBCCA3B82F298E`. Authenticode informa **sin firma**.
+
+| Verificación | Evidencia |
+| --- | --- |
+| Pruebas automatizadas | TypeScript aprobado, 55 pruebas unitarias e integración aprobadas en 4 archivos y 9 E2E aprobadas en Electron. |
+| Inicio en desarrollo | Se comprobó la ventana nativa visible, el formulario conservó su contenido después de editar React y CSS, y solo los cambios de main o preload reiniciaron Electron. |
+| Catálogo de 3.1 → esquema 6 | Se abrió una copia de esquema 5 con producto y categoría. El respaldo conservó el esquema y el SKU anteriores. El POS pudo agregar el producto con su precio original y la tasa heredada. |
+| Integridad | Dos conexiones al mismo archivo intentaron modificar la misma versión. Solo prevaleció la primera edición. La repetición de una misma solicitud conservó un único folio. Un error de auditoría revirtió la creación. |
+| Finanzas y permisos | Tasas mixtas, precios con impuesto incluido o adicional, medios centavos, descuentos y precios históricos. Pruebas de sesión, acceso por rol, propiedad del pedido y cancelación autorizada. |
+| Escritorio offline | Un pedido con variante y complemento, dos unidades, 10 % de descuento e impuesto adicional del 16 % conservó el total de $35.50, el folio y la nota tras terminar Electron por la fuerza. Tras recuperar el folio, el operador lo dejó pendiente de pago. |
+| Operación táctil | El doble clic sobre un producto simple generó una sola línea. La edición cambió cantidad y observación individual. Se verificaron eliminación, cancelación y controles de accesibilidad en ambos temas. |
+| Paquete Windows x64 | Las 9 pruebas E2E aprobaron sobre el ejecutable con PATH restringido a System32. El ejecutable y `resources/app.asar` extraídos del instalador coincidieron por SHA-256 con los probados. |
+| Actualización | El producto NSIS de pruebas migró del esquema 3 al 6 con respaldo, conservó identidad, propietario y establecimiento, y mantuvo el último cambio después de desinstalarlo. |
+
+Antes del desarrollo se aprobaron 49 de las 50 pruebas unitarias y las 8 E2E anteriores. La prueba de catálogo con autenticación superó el límite de 5 segundos. Durante la validación integrada, la prueba de rotación de la clave offline también superó ese límite. Se ampliaron los plazos de esas dos pruebas manteniendo scrypt y las aserciones originales. La prueba de HMR excedió el plazo al ejecutarse en copias bajo `artifacts/`. La repetición desde el proyecto con su script habitual y un perfil temporal aprobó las cuatro comprobaciones.
+
+Los registros de la revisión están en `artifacts/pos-check-final.log`, `pos-e2e-final.log`, `pos-packaged.log`, `pos-dev-workspace.log`, `pos-build.log`, `pos-installer-payload.json` y `pos-update-live.log` bajo `artifacts/`. Las capturas del ejecutable están en `artifacts/pos-packaged-tests/`. La pérdida de internet se simuló en el contexto del renderer. La recuperación se comprobó terminando el proceso. Quedan pendientes el reinicio físico de Windows y la instalación del paquete de distribución en Windows limpio.
+
+## Historial de validación de la Entrega 3.1 · 0.3.0-alpha.1
 
 | Verificación | Resultado |
 | --- | --- |

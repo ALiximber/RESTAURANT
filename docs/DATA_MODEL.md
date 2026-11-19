@@ -20,12 +20,22 @@
 
 Al abrir una instalación anterior, el proceso principal crea y valida el respaldo SQLite antes de aplicar las migraciones. Una falla del respaldo interrumpe el arranque. La migración 005 añade el permiso de administración de catálogo a propietario y gerente.
 
+## Migración 006 · pedidos y cálculo de importes
+
+`local_order` identifica cada pedido con UUID y folio secuencial, guarda el identificador y nombre del empleado, los estados y fechas, la versión y las condiciones fiscales vigentes al abrirlo. Las líneas contienen copias del SKU, nombre, precio base, variante, complementos y tasa efectiva. Editar o desactivar un producto después conserva esas copias. El historial filtra por empleado para meseros y devuelve hasta 25 pedidos por página.
+
+`product.tax_rate` admite una tasa propia en puntos base (100 puntos = 1 %). Un valor nulo hereda la tasa guardada en el pedido y cero produce impuesto cero. El precio de la variante sustituye al base y los complementos se suman. El backend multiplica el precio unitario por la cantidad. Los importes están en centavos enteros de MXN.
+
+El descuento porcentual se aplica por línea. Cada división redondea al centavo más próximo y medio centavo se redondea hacia arriba. Con impuesto adicional, se calcula el impuesto sobre la base ya descontada. Con impuesto incluido, se divide el precio por 1 + tasa para obtener la base antes y después del descuento. El impuesto es la diferencia entre el importe descontado y la base neta redondeada. Los totales suman los resultados de las líneas. En ambos modos se cumple **subtotal sin impuesto − descuento sobre base + impuesto = total**.
+
+Cada cambio usa `BEGIN IMMEDIATE`. En la misma transacción se comprueban versión, permisos de la operación y estado, se recalculan los importes, se inserta la auditoría y se registra el identificador de solicitud en `order_request`. Un reintento idéntico devuelve el pedido vigente. Reutilizar la clave para otra acción o presentar una versión obsoleta produce un conflicto. El reinicio de actualización espera a que terminen las escrituras y requiere resolver o suspender los pedidos activos.
+
 ## Diseño para próximas migraciones — no implementado
 
 | Dominio | Entidades y relaciones previstas |
 | --- | --- |
 | Salón | RestaurantArea → Restaurant; RestaurantTable → RestaurantArea |
-| Pedido | Order → Table/User; OrderItem → Order con nombre/precio snapshot; OrderStatusHistory → Order/User |
+| Servicio de mesa | Asignación de un pedido a una mesa y seguimiento de comandas |
 | Finanzas | Payment → Order/CashSession, clave idempotente única; CashMovement → CashSession/User |
 | Inventario | InventoryMovement → InventoryItem/User; Recipe → ProductVariant; RecipeItem → Recipe/InventoryItem |
 | Distribución | License → Installation con payload firmado; Device con estado de emparejamiento y credencial revocable |

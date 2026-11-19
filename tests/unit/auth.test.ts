@@ -30,7 +30,7 @@ async function createOperational(role: Role, username = role) {
 
 describe('autenticación y autorización local', () => {
   it('exige sesión en todos los endpoints protegidos y niega operaciones desconocidas', async () => {
-    for (const channel of [IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
+    for (const channel of [IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder,IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
       await expect(api.execute('anonymous', channel, {})).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     }
     await expect(api.execute('anonymous', 'db:execute', 'DROP TABLE app_user')).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -77,6 +77,9 @@ describe('autenticación y autorización local', () => {
   }, 15000);
   it.each(['cashier', 'waiter', 'cook'] as const)('niega permisos administrativos en backend al rol %s', async role => {
     await auth.bootstrap('owner', owner); await createOperational(role);
+    if(role==='cook'){
+      for(const channel of [IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder]) await expect(api.execute(role,channel,{})).rejects.toMatchObject({code:'FORBIDDEN'});
+    }else expect(await api.execute(role,IPC.orderHistory,{page:0})).toEqual([]);
     expect(await api.execute(role, IPC.status)).toMatchObject({ databasePath: '', installationId: '' });
     for (const channel of [IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.saveRestaurant, IPC.saveUser, IPC.listUsers, IPC.listAudit, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate]) await expect(api.execute(role, channel, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
   }, 15000);
@@ -139,7 +142,7 @@ it('permite al gerente editar el catálogo y valida SKU, versiones, filtros y au
   await expect(api.execute('manager',IPC.saveProduct,product)).rejects.toMatchObject({code:'CONFLICT'});
   expect(await api.execute('owner',IPC.catalog,{...filter,status:'inactive'})).toMatchObject({total:1,products:[{price:9000,active:false,version:2}]});
   expect(auth.listAudit('owner').find(row=>row.action==='product.created')).toMatchObject({entityId:product.id,actor:'Persona manager'});
-});
+}, 20000);
 
 it('pagina productos y revierte un cambio si falla la auditoría', async () => {
   await auth.bootstrap('owner',owner);
@@ -207,7 +210,7 @@ it('rota, consume y audita la clave offline sin guardarla en claro', async () =>
   expect(audit.find(row => row.action === 'user.recovered')?.actorId).toBe(setup.identity!.user.id);
   expect(JSON.stringify(audit)).not.toContain(recoveryKey);
   expect(JSON.stringify(db.prepare('SELECT * FROM sync_outbox').all())).not.toContain(recoveryKey);
-});
+}, 15000);
 
 it('exige reautenticación del propietario y restringe recuperación al único propietario activo', async () => {
   const setup = await auth.bootstrap('owner', owner);

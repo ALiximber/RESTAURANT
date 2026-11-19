@@ -26,7 +26,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     let db = open();
     let service = new FoundationService(db, 'test', '0.1.0');
     const before = service.getStatus();
-    expect(before).toMatchObject({ restaurant: null, schemaVersion: 5, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
+    expect(before).toMatchObject({ restaurant: null, schemaVersion: 6, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('synchronous', { simple: true })).toBe(2);
     const saved = service.saveRestaurant(valid, 'test-actor');
@@ -34,7 +34,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     db = open(); service = new FoundationService(db, 'test', '0.1.0');
     expect(service.getStatus().installationId).toBe(before.installationId);
     expect(service.getStatus().restaurant).toEqual(saved);
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(5);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(6);
   });
 
   it('guarda configuración, auditoría y evento en la misma transacción', () => {
@@ -93,6 +93,82 @@ describe('migraciones y persistencia real de SQLite', () => {
     expect(backup.prepare('SELECT max(version) AS n FROM schema_migrations').get()?.n).toBe(4);
   });
 
+  it('migra el catálogo 3.1 con respaldo y protege un pedido entre dos conexiones', async () => {
+    const filename = join(directory, 'catalog.sqlite');
+    const old = openDatabase(filename, migrations.slice(0, 5));
+    const actorId = crypto.randomUUID(),
+      category = crypto.randomUUID(),
+      product = crypto.randomUUID();
+    try {
+      new FoundationService(old, filename, '0.3.0-alpha.1').saveRestaurant(
+        { ...valid, taxBps: 1600, taxIncluded: false },
+        actorId,
+      );
+      old
+        .prepare(
+          "INSERT INTO app_user(id,username,display_name,password_hash,role_id,created_at,updated_at) VALUES(?,'ana','Ana','fixture','owner','now','now')",
+        )
+        .run(actorId);
+      old.prepare("INSERT INTO category VALUES(?,'Comida','🌮',0,1,1,?)").run(category, actorId);
+      old
+        .prepare("INSERT INTO product VALUES(?,?,'Taco','','T01',1000,NULL,1,1,'[]','[]','now','now',?,1)")
+        .run(product, category, actorId);
+    } finally {
+      old.close();
+    }
+    const upgraded = await openAppDatabase(filename, migrations, directory, '0.3.0-alpha.2');
+    connections.push(upgraded);
+    const folder = join(directory, 'backups', 'updates');
+    const snapshot = new Connection(
+      join(folder, readdirSync(folder).find((file) => file.endsWith('.sqlite'))!),
+    );
+    connections.push(snapshot);
+    expect(snapshot.prepare('SELECT max(version) AS n FROM schema_migrations').get()?.n).toBe(5);
+    expect(snapshot.prepare('SELECT sku,price FROM product').get()).toMatchObject({
+      sku: 'T01',
+      price: 1000,
+    });
+    const actor = {
+      user: {
+        id: actorId,
+        displayName: 'Ana',
+        username: 'ana',
+        role: 'owner',
+        active: true,
+        version: 1,
+        mustChangePassword: false,
+      },
+      permissions: ['orders.work', 'orders.supervise'],
+      expiresAt: '',
+    } as const;
+    const identity = { ...actor, permissions: [...actor.permissions] };
+    const first = new FoundationService(upgraded, filename, 'alpha').orders;
+    const second = new FoundationService(open(filename), filename, 'alpha').orders;
+    const create = {
+      id: crypto.randomUUID(),
+      requestId: crypto.randomUUID(),
+      version: 0,
+      action: { type: 'add', productId: product, productVersion: 1, variant: null, extras: [] },
+    };
+    const order = first.execute(create, identity);
+    expect(order).toMatchObject({ total: 1160, folio: 1, version: 1 });
+    expect(second.execute(create, identity)).toEqual(order);
+    const edit = {
+      id: order.id,
+      requestId: crypto.randomUUID(),
+      version: 1,
+      action: { type: 'note', note: 'Para llevar' },
+    };
+    first.execute(edit, identity);
+    expect(() =>
+      second.execute(
+        { ...edit, requestId: crypto.randomUUID(), action: { type: 'note', note: 'Mesa 2' } },
+        identity,
+      ),
+    ).toThrow('cambió');
+    expect(second.read(order.id, identity)).toMatchObject({ note: 'Para llevar', total: 1160, version: 2 });
+  });
+
   it('interrumpe la migración cuando no puede crear el respaldo', async () => {
     const path = join(directory,'previous.sqlite');
     openDatabase(path,migrations.slice(0,4)).close();
@@ -104,15 +180,15 @@ describe('migraciones y persistencia real de SQLite', () => {
 
   it('rechaza una base creada por una versión posterior', () => {
     const db = open();
-    db.prepare('INSERT INTO schema_migrations VALUES (6, ?, ?, ?)').run('future', 'future', new Date().toISOString());
+    db.prepare('INSERT INTO schema_migrations VALUES (7, ?, ?, ?)').run('future', 'future', new Date().toISOString());
     expect(() => migrate(db, migrations)).toThrow('más reciente');
   });
 
   it('revierte una migración inválida completa', () => {
     const db = open();
-    expect(() => migrate(db, [...migrations, { version: 6, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
+    expect(() => migrate(db, [...migrations, { version: 7, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='should_rollback'").get()).toBeUndefined();
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(5);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(6);
   });
 
   it('no reemplaza un archivo corrupto con una base vacía', () => {

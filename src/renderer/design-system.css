@@ -73,7 +73,7 @@ dl > div { font-size: 14px; }
 .product-tile:disabled { opacity: .65; }
 .skip-link { position: fixed; top: -100px; left: 20px; z-index: 100; padding: 12px; background: var(--surface); color: var(--brand); }
 .skip-link:focus { top: 12px; }
-@media (max-width: 900px) { .nav-item { font-size: 0; } .page-heading { flex-wrap: wrap; } .topbar { gap: 8px; } .breadcrumb { gap: 6px; } .top-actions { gap: 6px; } .status-grid { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); } }
+@media (max-width: 900px) { .nav-label { visibility: hidden; } .nav-item { font-size: 0; } .page-heading { flex-wrap: wrap; } .topbar { gap: 8px; } .breadcrumb { gap: 6px; } .top-actions { gap: 6px; } .status-grid { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); } }
 @media (max-width: 600px) {
   .sidebar { width: 64px; padding-inline: 5px; } .main-shell { margin-left: 64px; width: calc(100% - 64px); }
   main { padding: 24px 16px; } .topbar { padding: 12px 16px; height: auto; min-height: 76px; flex-wrap: wrap; }

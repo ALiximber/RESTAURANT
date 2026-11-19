@@ -50,14 +50,13 @@ else {
     const service = new FoundationService(database, databasePath, app.getVersion());
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
-      // Phase 2 has no sales module. New financial schemas MUST supply their activity guard before updating.
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 5 ? null : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 6 ? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
     const api = new LocalApi(auth, service, updates.service);
-    const mutations: readonly string[] = [IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const mutations: readonly string[] = [IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);

@@ -58,6 +58,7 @@ test('administra el catálogo offline y conserva producto, categoría y opciones
   await page.getByLabel('Nombre',{exact:true}).fill('Taco de prueba');
   await page.getByLabel('SKU',{exact:true}).fill('T01');
   await page.getByLabel('Precio en pesos').fill('85.50');
+  await page.getByLabel('Impuesto del producto (%)').fill('8.25');
   const png = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width=8; canvas.height=8; return canvas.toDataURL().split(',')[1]!; });
   await page.getByLabel('Imagen del producto').setInputFiles({ name:'prueba.png', mimeType:'image/png', buffer:Buffer.from(png,'base64') });
   await expect(page.getByAltText('Imagen seleccionada')).toBeVisible();
@@ -73,17 +74,140 @@ test('administra el catálogo offline y conserva producto, categoría y opciones
   await page.getByLabel('Buscar por nombre o SKU').fill('t01');
   await page.getByRole('button',{name:/Taco de prueba/}).click();
   await expect(page.getByLabel('Nombre de opción')).toHaveValue('Doble');
+  await expect(page.getByLabel('Impuesto del producto (%)')).toHaveValue('8.25');
   await page.getByLabel('Activo',{exact:true}).uncheck();
   await page.getByRole('button',{name:'Guardar',exact:true}).click();
   await page.getByRole('button',{name:'Confirmar cambios'}).click();
   await expect(page.getByRole('button',{name:/Taco de prueba/})).toContainText('Inactivo');
 });
 
+test('opera POS offline, recupera el pedido tras cierre inesperado y lo prepara para pago', async ({}, info) => {
+  let page = await launch();
+  await page.context().setOffline(true);
+  const seeded = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      categoryId = crypto.randomUUID();
+    const results = [
+      await api.saveRestaurant({
+        name: 'Comedor de prueba',
+        address: '',
+        phone: '',
+        timezone: 'America/Mexico_City',
+        taxIncluded: false,
+        taxBps: 1600,
+        expectedVersion: 0,
+      }),
+      await api.saveCategory({
+        id: categoryId,
+        name: 'Cocina',
+        position: 0,
+        icon: '🌮',
+        active: true,
+        version: 0,
+      }),
+      await api.saveProduct({
+        id: crypto.randomUUID(),
+        categoryId,
+        sku: 'T01',
+        name: 'Taco',
+        price: 1000,
+        version: 0,
+        description: '',
+        active: true,
+        available: true,
+        image: null,
+        variants: [{ name: 'Grande', cents: 1500 }],
+        extras: [{ name: 'Queso', cents: 200 }],
+      }),
+      await api.saveProduct({
+        id: crypto.randomUUID(),
+        categoryId,
+        sku: 'A01',
+        name: 'Agua',
+        price: 1200,
+        taxRate: 0,
+        version: 0,
+        description: '',
+        active: true,
+        available: true,
+        image: null,
+        variants: [],
+        extras: [],
+      }),
+    ];
+    return results.every((r) => r.ok);
+  });
+  expect(seeded).toBe(true);
+  const pos = () => page.getByRole('button', { name: 'Punto de venta', exact: true }).click();
+  await pos();
+  await page.getByRole('button', { name: 'Favorito Taco', exact: true }).click();
+  await page.getByRole('button', { name: 'Favoritos', exact: true }).click();
+  await page.getByLabel('Buscar producto o SKU').fill('T01');
+  await page.getByRole('button', { name: /Taco.*Elegir opciones/ }).click();
+  await page.getByLabel('Variante', { exact: true }).selectOption('Grande');
+  await page.getByLabel(/Queso/).check();
+  await page.getByRole('button', { name: 'Agregar al pedido' }).click();
+  await page.getByRole('button', { name: 'Sumar Taco' }).click();
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$39.44');
+  await page.getByRole('button', { name: 'Descuento', exact: true }).click();
+  await page.getByLabel('Descuento (%)', { exact: true }).fill('10');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$35.50');
+  await page.getByRole('button', { name: 'Nota del pedido' }).click();
+  await page.getByLabel('Observaciones', { exact: true }).fill('Para llevar');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByRole('button', { name: 'Suspender', exact: true }).click();
+  await expect(page.locator('.pos-ticket header')).toContainText('Suspendido');
+  const proc = application!.process(),
+    exited = new Promise<void>((r) => proc.once('exit', () => r()));
+  if (process.platform === 'win32')
+    execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGKILL');
+  await exited;
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await pos();
+  await page.getByRole('button', { name: 'Pedidos e historial' }).click();
+  await page.getByRole('button', { name: /P-000001 · Suspendido/ }).click();
+  await expect(page.locator('.pos-ticket')).toContainText('Para llevar');
+  await page.getByRole('button', { name: 'Reabrir', exact: true }).click();
+  await expect(page.locator('.pos-ticket header')).toContainText('Abierto');
+  await checkAccessibility(page);
+  await page.screenshot({ path: info.outputPath('punto-de-venta.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Preparar para cobro' }).click();
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(page.locator('.pos-ticket header')).toContainText('Pendiente de pago');
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$35.50');
+  await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+  await page.setViewportSize({ width: 820, height: 720 });
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('pedido-pendiente-oscuro.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Nuevo pedido', exact: true }).click();
+  await page.getByRole('button', { name: /Agua.*Agregar/ }).dblclick();
+  await expect(page.locator('.pos-line')).toHaveCount(1);
+  await expect(page.locator('.pos-ticket header')).toContainText('P-000002');
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$12.00');
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByLabel('Cantidad', { exact: true }).fill('3');
+  await page.getByLabel('Observaciones', { exact: true }).fill('Sin hielo');
+  await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(page.locator('.pos-line')).toContainText('Sin hielo');
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$36.00');
+  await page.getByRole('button', { name: 'Quitar Agua' }).click();
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(page.locator('.pos-line')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancelar pedido', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(page.locator('.pos-ticket header')).toContainText('Cancelado');
+});
+
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
   await expect(page.getByText('Conectada', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Punto de venta' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Punto de venta' })).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('inicio.png'), fullPage: true });
   await page.getByRole('button', { name: 'Configurar mi establecimiento' }).click();
   await page.getByLabel('Nombre comercial').fill('Café de integración');
@@ -108,7 +232,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

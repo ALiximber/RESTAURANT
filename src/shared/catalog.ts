@@ -25,6 +25,7 @@ export const productSchema = z
     categoryId: z.string().uuid(),
     sku: z.string().trim().toUpperCase().min(1).max(64),
     price: cents,
+    taxRate: z.number().int().min(0).max(10000).nullable().optional(),
     active: z.boolean(),
     available: z.boolean(),
     image: z
@@ -38,6 +39,7 @@ export const productSchema = z
   .strict();
 export const filterSchema = z
   .object({
+    favorites: z.array(z.string().uuid()).max(500).optional(),
     search: z.string().trim().max(100),
     category: z.string().uuid().or(z.literal('')),
     status: z.enum(['all', 'active', 'inactive', 'available']),

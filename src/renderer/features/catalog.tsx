@@ -77,6 +77,7 @@ function Editor({
   const [item, set] = useState(initial);
   const product = 'sku' in item ? item : null;
   const [price, setPrice] = useState(product ? decimal(product.price) : '');
+  const [taxPercent, setTaxPercent] = useState(product?.taxRate == null ? '' : decimal(product.taxRate));
   const [options, setOptions] = useState(() => ({
     variants: product?.variants.map((o) => ({ name: o.name, amount: decimal(o.cents) })) ?? [],
     extras: product?.extras.map((o) => ({ name: o.name, amount: decimal(o.cents) })) ?? [],
@@ -104,6 +105,7 @@ function Editor({
         ? {
             ...product,
             price: parsePesos(price),
+            taxRate: taxPercent === '' ? null : Math.round(Number(taxPercent) * 100),
             variants: convert(options.variants),
             extras: convert(options.extras),
           }
@@ -182,7 +184,12 @@ function Editor({
                 onChange={(e) => update({ sku: e.target.value })}
               />
               <Field
-                label="Precio en pesos"
+                label="Impuesto del producto (%)"
+                hint="Deja el campo vacío para usar la tasa del establecimiento."
+                type="number" min="0" max="100" step="0.01"
+                value={taxPercent} onChange={e=>setTaxPercent(e.target.value)}
+              />
+              <Field label="Precio en pesos"
                 required
                 inputMode="decimal"
                 value={price}

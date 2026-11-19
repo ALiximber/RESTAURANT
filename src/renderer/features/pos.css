@@ -1,0 +1,214 @@
+.pos-head,
+.pos-ticket header,
+.pos-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pos-head {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.pos h1,
+.pos h2,
+.pos dl,
+.pos dd {
+  margin: 0;
+}
+.pos-head h1 {
+  font-size: clamp(24px, 3vw, 38px);
+  letter-spacing: -0.04em;
+}
+.pos h2 {
+  font-size: 18px;
+}
+.pos small,
+.pos p {
+  color: var(--muted);
+}
+.pos-layout {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.72fr) minmax(200px, 1.8fr) minmax(255px, 1.25fr);
+  gap: 12px;
+  align-items: start;
+}
+.pos-nav,
+.pos-products,
+.pos-ticket {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 16px;
+}
+.pos-nav {
+  display: grid;
+  gap: 8px;
+}
+.pos-nav h2 {
+  margin: 12px 0 0;
+}
+.pos-nav button,
+.pos-history,
+.pos-pick,
+.pos-star,
+.pos-option {
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.pos-nav button,
+.pos-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+}
+.pos-nav button[aria-pressed='true'],
+.pos-star[aria-pressed='true'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.pos-products h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+  gap: 10px;
+}
+.pos-card {
+  position: relative;
+  min-width: 0;
+}
+.pos-pick {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 0 0 10px;
+  text-align: left;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.pos-pick:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.pos-pick strong,
+.pos-pick small,
+.pos-pick > span:not(.pos-placeholder) {
+  padding-inline: 10px;
+}
+.pos-pick img,
+.pos-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  background: var(--success-soft);
+  color: var(--success);
+  object-fit: cover;
+}
+.pos-star {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+}
+.pos-star[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.pos-ticket {
+  border-top: 4px solid #146853;
+}
+.pos-ticket header {
+  margin-bottom: 16px;
+}
+.pos-ticket dl > div,
+.pos-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  padding: 6px 0;
+}
+.pos-line {
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.pos-line small,
+.pos-line .pos-actions {
+  grid-column: 1/-1;
+}
+.pos-ticket dl {
+  margin-block: 12px;
+}
+.pos-ticket dl > div:last-child {
+  font-size: 1.3rem;
+  font-weight: 700;
+  border-top: 1px solid var(--border);
+}
+.pos-actions .button {
+  min-height: 44px;
+}
+.pos-history {
+  width: 100%;
+  display: grid;
+  text-align: left;
+  padding: 10px;
+  margin: 6px 0;
+}
+.pos-nav .pos-available {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+}
+.pos-option {
+  margin: 6px 0;
+}
+.pos-nav input[type='checkbox'],
+.pos-option input {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 1150px) {
+  .pos-layout {
+    grid-template-columns: minmax(170px, 1fr) minmax(250px, 1fr);
+  }
+  .pos-nav {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pos-nav h2 {
+    display: none;
+  }
+  .pos-nav .field {
+    min-width: 170px;
+  }
+}
+@media (max-width: 690px) {
+  .pos-layout {
+    grid-template-columns: 1fr;
+  }
+  .pos-nav,
+  .pos-products,
+  .pos-ticket {
+    padding: 12px;
+  }
+}
