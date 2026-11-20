@@ -1,4 +1,39 @@
-# Validación de la Entrega 3.2 · 0.3.0-alpha.2
+# Informe de revisión · Entrega 3.3 · 0.3.0-alpha.3
+
+La revisión partió de `e585f05`, descendiente directo de `edb6d60`. Ese commit añadía un archivo vacío y se conservó. Los perfiles, empleados, importes y referencias utilizados en las pruebas son de prueba.
+
+| Verificación | Resultado observado |
+| --- | --- |
+| Base 3.2 antes de editar | TypeScript, 55 pruebas unitarias y de integración y 9 E2E aprobadas. |
+| Importes y fiscalidad | Centavos, límite de captura y de efectivo esperado, descuentos, cero, tasas mixtas, impuestos incluidos y adicionales y redondeo por línea. Se comprueba el total del pedido en el backend antes de aplicar cada abono. |
+| Apertura, efectivo y corte | Una sola sesión activa por terminal. El efectivo esperado incluye fondo, efectivo aplicado y movimientos manuales. El corte conserva el contado, la diferencia, los totales por medio y el responsable. |
+| Pago parcial y mixto | Pedido de $350.00, efectivo recibido $200.00, aplicado $150.00, cambio $50.00. Tras matar Electron y volver a iniciar sesión, se recuperó el saldo de $200.00. Un registro de tarjeta externa completó el pedido. |
+| Arqueo y reinicio | Con fondo de $100.00, el efectivo esperado fue $250.00. Contar $249.50 produjo una diferencia de −$0.50 que permaneció visible tras cerrar y reabrir la aplicación. |
+| Concurrencia e idempotencia | Dos procesos con conexiones independientes intentaron cobrar el mismo saldo y la misma versión con claves distintas. Una operación confirmó y la otra recibió conflicto. Una repetición con la misma clave devolvió el identificador ya registrado. |
+| Autorización y correcciones | Acceso anónimo, mesero y cocina rechazados por los canales financieros. Cajeros limitados a sus sesiones. Ingresos, retiros, anulaciones y devoluciones requieren supervisión y motivo. Revertir íntegramente un pago cerrado crea un movimiento contrario en el turno abierto y preserva el corte anterior. |
+| Atomicidad y mantenimiento | Provocar un error de auditoría revirtió el pago y el estado del pedido. Una caja abierta bloqueó el mantenimiento y el bloqueo activo rechazó una apertura. El cierre rechazó saldos parciales asignados. |
+| Migración y restauración | Se migró del esquema 6 al 7 una base con folio 27 y una solicitud existente. Se restauró el respaldo en otro archivo, se abrió con el esquema 6 y se verificaron integridad, relaciones, pedido y solicitud. |
+
+| Prueba adicional de distribución | Resultado |
+| --- | --- |
+| Ejecutable Windows x64 | Los 10 escenarios E2E aprobaron también sobre el paquete final, con perfiles temporales y el PATH del proceso restringido a System32. Incluyeron el registro de una devolución manual por tarjeta en el turno siguiente y el cobro en efectivo del saldo resultante. |
+| Actualizador NSIS con identidad de prueba | El instalador aislado migró del esquema 3 al 7 con respaldo y conservó la identidad, el propietario, el establecimiento y la base después de desinstalar el producto de prueba. La operación local continuó con el servidor de actualización apagado. |
+
+El arranque y HMR aprobaron las cinco comprobaciones de `artifacts/finance-dev-final.log`, incluida la regresión de los reportes temporales. Tras restaurar las ediciones que hace la prueba, los 15 archivos de `dist/` de la compilación final coincidieron byte por byte con el contenido del paquete Windows verificado.
+
+**Resultados de compilación.** TypeScript y la compilación de Electron/Vite aprobaron. Vitest ejecutó 63 pruebas en cinco archivos y Playwright ejecutó 10 escenarios en Electron. La prueba de dos procesos usa el runtime de Electron y el repositorio de caja contra un archivo SQLite compartido.
+
+**Instalador de revisión.** `artifacts/cash-33-windows/MesaCloud-Local-0.3.0-alpha.3-Setup.exe`, NSIS x64, 125320566 bytes. SHA-256 `E83086182701F24E4B9EEF1966EF826A5AE351D690E27C18E346DF47F55BFCE0`. Authenticode informa sin firma. Se extrajeron el ejecutable y `resources/app.asar` del instalador y sus hashes coincidieron con los del paquete probado. El resultado está en `artifacts/finance-installer.json`.
+
+**Evidencia local.** La ejecución inicial se conserva en `artifacts/finance-baseline.log`. El conjunto integrado está en `artifacts/finance-check.log`, la última corrida específica de caja en `artifacts/finance-domain-final.log` y la construcción final en `artifacts/finance-win-final.log`. Los resultados del paquete y el actualizador están en `artifacts/finance-packaged-final.log` y `artifacts/finance-update-live.log`. En `artifacts/finance-packaged-tests/` están las capturas `pago-mixto.png` y `corte.png` del ejecutable.
+
+**Archivos de implementación.** La migración `src/infrastructure/database/migrations/007_cash.sql` y `cash-repository.ts` en el directorio de base de datos gestionan turnos, diario y cortes. `src/shared/cash.ts` define las operaciones admitidas. La autorización está en `src/application/local-api.ts` y la integración del bloqueo en `src/electron/main.ts`. Las pantallas están en `src/renderer/features/cash-panel.tsx` y `checkout.tsx`. Las pruebas nuevas están en `tests/unit/cash.test.ts` y `tests/e2e/desktop.spec.ts`.
+
+La primera prueba incremental reveló que una prueba histórica usaba el número 7 para simular un esquema futuro. Se cambió a la última versión conocida más uno. La prueba volvió a verificar el rechazo de una base incompatible. En una corrida de desarrollo coincidieron el arranque de Vite y la desinstalación del producto NSIS de prueba. Vite intentó leer un HTML de licencia que acababa de desaparecer y recargó la ventana. Se limitó la entrada a `index.html` y se excluyeron de la vigilancia los paquetes, compilaciones y reportes generados. La regresión crea y retira un HTML durante una sesión visible y comprueba que conserva el formulario.
+
+**Alcance de revisión.** Tarjeta y transferencia registran una confirmación externa del operador. Las correcciones abarcan un movimiento completo y los ajustes posteriores al cierre corresponden al turno abierto. Quedan pendientes la distribución firmada, la instalación comercial en Windows limpio y la impresión de la Entrega 3.4. La recuperación se probó terminando Electron y con el renderer sin red. Un corte eléctrico físico queda fuera de esta prueba.
+
+## Historial de validación de la Entrega 3.2 · 0.3.0-alpha.2
 
 Pruebas en Windows x64 con perfiles aislados, catálogo de prueba y SQLite real. El instalador de revisión está en `artifacts/pos-32-windows/MesaCloud-Local-0.3.0-alpha.2-Setup.exe`. El archivo tiene 125304912 bytes y SHA-256 `E4B9E21CA8F171252F15B2BEF9FBCA515D6EDA974FB955AF2BBBCCA3B82F298E`. Authenticode informa **sin firma**.
 

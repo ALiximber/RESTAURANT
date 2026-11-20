@@ -24,7 +24,7 @@ La auditoría completa conserva 12 entradas altas derivadas de picomatch en herr
 - Falta rotación/conservación de logs, respaldo programado y restauración operativa. El snapshot previo a actualización no sustituye este módulo.
 - Falta configurar y probar una firma Authenticode comercial válida, hospedaje HTTPS, credenciales protegidas y matriz de Windows limpio. No hay claves privadas comerciales en el repositorio.
 - La API node:sqlite del runtime seleccionado sigue siendo experimental. Validar cada cambio de runtime/migración.
-- No existen ventas ni actividad financiera; conectar sus bloqueos antes de actualizar ese esquema.
+- El permiso `cash.work` controla la consulta y operación de caja. `cash.supervise` habilita correcciones y movimientos manuales con motivo. La preparación de actualizaciones comprueba los pedidos, los turnos abiertos y las escrituras en curso.
 - TLS/dispositivos antes de LAN; licencias offline aún pendientes. No hay procesamiento bancario ni facturación fiscal implementados.
 
 No se publicó el proyecto ni se modificó la instalación operativa del usuario durante las pruebas.

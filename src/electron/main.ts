@@ -51,12 +51,12 @@ else {
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 6 ? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 7 ? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
     const api = new LocalApi(auth, service, updates.service);
-    const mutations: readonly string[] = [IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const mutations: readonly string[] = [IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);

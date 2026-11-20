@@ -19,9 +19,10 @@ import { Notification } from './components/ui/notification';
 import type { UpdateState } from '../shared/updates';
 
 import { Catalog } from './features/catalog';
+import { CashPanel } from './features/cash-panel';
 import { Pos } from './features/pos';
-type Page = 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
-const titles = { pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
+type Page = 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
+const titles = {cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'; }
 
 export function App() {
@@ -48,7 +49,7 @@ export function App() {
   }
   useEffect(() => { void refresh(); }, []);
   const go = (destination: Page) => {
-    if ((destination === 'pos' && !can('orders.work')) || (destination === 'catalog' && !can('catalog.manage')) || (destination === 'users' && !can('users.read')) || (destination === 'audit' && !can('audit.read')) || (['system', 'updates'].includes(destination) && !can('system.read'))) return;
+    if ((destination === 'cash' && !can('cash.work')) || (destination === 'pos' && !can('orders.work')) || (destination === 'catalog' && !can('catalog.manage')) || (destination === 'users' && !can('users.read')) || (destination === 'audit' && !can('audit.read')) || (['system', 'updates'].includes(destination) && !can('system.read'))) return;
     setPage(destination);
   };
   async function logout() { try { unwrap(await desktop().logout()); await refreshAuth(); } catch (caught) { setError(errorMessage(caught)); } }
@@ -63,7 +64,8 @@ export function App() {
       <nav>
         <button className={`nav-item ${page === 'home' ? 'active' : ''}`} onClick={() => go('home')} aria-current={page === 'home' ? 'page' : undefined}><LayoutDashboard size={19} />Inicio</button>
         {can('orders.work') && <button className={`nav-item ${page==='pos'?'active':''}`} aria-current={page==='pos'?'page':undefined} onClick={()=>go('pos')}><ShoppingBag size={19}/>Punto de venta</button>}
-        {[[UtensilsCrossed, 'Mesas'], [ClipboardList, 'Cocina'], [Wallet, 'Caja']].map(([Icon, name]) => {
+        {can('cash.work') && <button className={`nav-item ${page === 'cash' ? 'active' : ''}`} aria-current={page==='cash'?'page':undefined} onClick={()=>go('cash')}><Wallet size={19}/>Caja</button>}
+        {[[UtensilsCrossed, 'Mesas'], [ClipboardList, 'Cocina']].map(([Icon, name]) => {
           const NavIcon = Icon as typeof ShoppingBag;
           return <button key={String(name)} className="nav-item future" disabled aria-label={String(name)} title="Disponible en una siguiente fase"><NavIcon size={19} /><span>{String(name)}</span><LockKeyhole size={12} /></button>;
         })}
@@ -82,6 +84,7 @@ export function App() {
         {page !== 'updates' && updateNotice && ['available', 'ready'].includes(updateNotice.phase) && <Notification>Actualización {updateNotice.availableVersion}: {updateNotice.phase === 'ready' ? 'lista para instalar cuando lo autorices.' : 'disponible para descargar.'}<Button variant="outline" onClick={() => go('updates')}>Ver actualización</Button></Notification>}
         {error && <div className="error-banner" role="alert"><div><strong>No se pudo conectar con la aplicación</strong><p>{error}</p></div><Button variant="outline" onClick={() => void refresh()}>Reintentar</Button></div>}
         {loading && !status ? <div className="loading" role="status"><LoaderCircle className="spin" />Abriendo tu espacio de trabajo…</div> : status && <>
+          {page==='cash' && can('cash.work') && <CashPanel key={identity.user.id} identity={identity}/>}
           {page === 'pos' && can('orders.work') && <Pos key={identity.user.id} identity={identity}/>}
           {page === 'catalog' && can('catalog.manage') && <Catalog />}
           {page === 'home' && <Home status={status} go={go} />}
@@ -108,7 +111,7 @@ function Home({ status, go }: { status: SystemStatus; go: (page: Page) => void }
       <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="art-badge art-database"><Database size={22} /><span>SQLite local</span><span className="art-tick"><Check size={12} /></span></div><div className="store-illustration"><div className="store-roof"><i /><i /><i /><i /><i /></div><div className="store-body"><div className="store-sign">MESA<span>CLOUD</span></div><div className="store-windows"><span /><span /><div /></div></div><div className="store-ground" /></div><div className="art-badge art-offline"><WifiOff size={19} /><span>Sin depender de internet</span></div><div className="art-spark">✦</div></div>
     </section>
     <div className="status-grid"><StatusCard icon={Database} label="Base de datos" value="Conectada" detail={`SQLite · migración ${status.schemaVersion}`} /><StatusCard icon={ShieldCheck} label="Integridad" value="Verificada" detail="Comprobación local satisfactoria" /><StatusCard icon={Network} label="Acceso por red" value="Deshabilitado" detail="Solo disponible en este equipo" /></div>
-    <div className="home-bottom"><section className="panel setup-panel"><div className="panel-heading"><div><h2>Prepara tu establecimiento</h2><p>El primer paso para hacer tuyo este espacio.</p></div><span className="step-counter">{configured ? '1' : '0'} de 1</span></div><div className="progress-track"><span style={{ width: configured ? '100%' : '0%' }} /></div><button className="setup-row" onClick={() => go('settings')}><span className={`step-icon ${configured ? 'complete' : ''}`}>{configured ? <CheckCheck size={21} /> : <Store size={21} />}</span><span><strong>Datos de tu restaurante</strong><small>{configured ? 'Configuración guardada en la base local' : 'Nombre comercial, contacto y zona horaria'}</small></span><ChevronRight size={19} /></button><div className="setup-foot"><LockKeyhole size={14} /><span>Cobros y caja se habilitarán en las siguientes fases.</span></div></section>
+    <div className="home-bottom"><section className="panel setup-panel"><div className="panel-heading"><div><h2>Prepara tu establecimiento</h2><p>El primer paso para hacer tuyo este espacio.</p></div><span className="step-counter">{configured ? '1' : '0'} de 1</span></div><div className="progress-track"><span style={{ width: configured ? '100%' : '0%' }} /></div><button className="setup-row" onClick={() => go('settings')}><span className={`step-icon ${configured ? 'complete' : ''}`}>{configured ? <CheckCheck size={21} /> : <Store size={21} />}</span><span><strong>Datos de tu restaurante</strong><small>{configured ? 'Configuración guardada en la base local' : 'Nombre comercial, contacto y zona horaria'}</small></span><ChevronRight size={19} /></button><div className="setup-foot"><LockKeyhole size={14} /><span>Los cobros se registran en una sesión de caja abierta.</span></div></section>
     <section className="panel phase-panel"><span className="phase-icon"><SlidersHorizontal size={21} /></span><span className="eyebrow">CONSTRUYENDO SOBRE UNA BASE REAL</span><h2>Tu equipo, con acceso controlado.</h2><p>Tu sesión local protege la configuración y la administración de usuarios. El punto de venta guarda los pedidos de los empleados autorizados.</p><>{identity.permissions.includes('system.read') && <button className="text-button" onClick={() => go('system')}>Consultar estado del sistema<ArrowRight size={16} /></button>}</></section></div>
   </>;
 }

@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.3.0-alpha.3 · Entrega 3.3
+
+- Caja por terminal y empleado, arqueo con fondo, efectivo esperado y contado, diferencia y corte histórico.
+- Pagos parciales y mixtos desde el POS. Efectivo con cambio, tarjeta externa y transferencia con confirmación manual. El backend valida impuestos, saldo, estado y sesión al confirmar.
+- Movimientos, anulaciones y devoluciones auditados con identificador de solicitud. Correcciones compensatorias y protección del turno durante actualizaciones.
+- Se limita el arranque de Vite a la entrada del renderer y se excluyen los directorios generados de la vigilancia en desarrollo.
+- Migración 007 con respaldo previo, permisos financieros y conservación de folios y abonos tras reiniciar.
+
 ## 0.3.0-alpha.2 · Entrega 3.2
 
 - Incorpora el POS offline con catálogo táctil, favoritos por usuario, selección de opciones y edición de pedidos.

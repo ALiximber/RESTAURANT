@@ -30,13 +30,25 @@ El descuento porcentual se aplica por línea. Cada división redondea al centavo
 
 Cada cambio usa `BEGIN IMMEDIATE`. En la misma transacción se comprueban versión, permisos de la operación y estado, se recalculan los importes, se inserta la auditoría y se registra el identificador de solicitud en `order_request`. Un reintento idéntico devuelve el pedido vigente. Reutilizar la clave para otra acción o presentar una versión obsoleta produce un conflicto. El reinicio de actualización espera a que terminen las escrituras y requiere resolver o suspender los pedidos activos.
 
+## Migración 007 · pagos y caja
+
+El respaldo verificado del esquema 6 precede a una migración transaccional. Se amplían los estados de `local_order` para admitir `paid` y se conservan folios, UUID, versiones, líneas, totales y claves de solicitud antiguas. `cash_terminal` identifica dos cajones locales. `cash_session` registra fondo, terminal, responsable y vigencia. Un índice único parcial impide aperturas simultáneas incompatibles.
+
+`cash_request` identifica cada orden financiera y vincula su huella al usuario autenticado. `cash_entry` es el diario inmutable de pagos, ingresos, retiros y contramovimientos. Un pago y su movimiento comparten fila e identificador. La base impide corregir dos veces el mismo movimiento. `cash_close` conserva de manera inmutable el resumen, conteo, diferencia, fecha e identidad del cierre. Los nombres de apertura, operación y cierre se guardan en el momento de la acción.
+
+La transacción de cobro toma el bloqueo de escritura antes de leer el pedido, la versión, el turno, el detalle fiscal y los pagos anteriores. Recalcula los totales históricos con la regla de medios centavos del esquema 6. Todos los importes aplicados, recibidos y devueltos son enteros en centavos. El cambio es recibido menos aplicado. El saldo es total menos pagos netos. Las operaciones de caja no redondean de nuevo. Un pedido de total cero puede liquidarse explícitamente con importe y efectivo recibido de cero. El máximo por captura es 999 999 999 999 centavos.
+
+El efectivo esperado suma fondo inicial, efectivo aplicado e ingresos y resta retiros, con sus correcciones. Tarjetas y transferencias se presentan por separado. La diferencia es contado menos esperado. El sistema rechaza una operación que deja el efectivo esperado negativo o superior al máximo. Un pago parcial bloquea cambios de precio y vincula el saldo al turno. Un abono corregido en su totalidad libera la asignación cuando los pagos netos quedan en cero. Los pedidos pendientes sin abonos permiten cerrar el turno.
+
+La corrección completa registra una nueva fila por el importe opuesto, conserva el original y reconoce el saldo que vuelve a quedar pendiente. Una anulación indica un error de captura. Una devolución manual indica que el operador ya devolvió el dinero por el medio correspondiente. Si el turno original cerró, un supervisor registra la corrección en un turno abierto y el corte anterior conserva sus cifras. La sesión receptora debe tener suficiente efectivo para las salidas.
+
 ## Diseño para próximas migraciones — no implementado
 
 | Dominio | Entidades y relaciones previstas |
 | --- | --- |
 | Salón | RestaurantArea → Restaurant; RestaurantTable → RestaurantArea |
 | Servicio de mesa | Asignación de un pedido a una mesa y seguimiento de comandas |
-| Finanzas | Payment → Order/CashSession, clave idempotente única; CashMovement → CashSession/User |
+| Tickets | Emisión y reimpresión ligadas a los cobros confirmados |
 | Inventario | InventoryMovement → InventoryItem/User; Recipe → ProductVariant; RecipeItem → Recipe/InventoryItem |
 | Distribución | License → Installation con payload firmado; Device con estado de emparejamiento y credencial revocable |
 | Recuperación | BackupHistory con integridad, versión, ruta validada y resultado |

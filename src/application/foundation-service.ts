@@ -1,3 +1,4 @@
+import { CashRepository } from '../infrastructure/database/cash-repository';
 import { Orders } from '../infrastructure/database/orders';
 import { CatalogRepository } from '../infrastructure/database/catalog-repository';
 import type { Connection } from '../infrastructure/database/connection';
@@ -5,11 +6,13 @@ import { restaurantInputSchema, type SystemStatus, type Restaurant } from '../sh
 import { RestaurantRepository } from '../infrastructure/database/restaurant-repository';
 
 export class FoundationService {
+  readonly cash: CashRepository;
   readonly orders: Orders;
   readonly catalog: CatalogRepository;
   private readonly restaurant: RestaurantRepository;
   constructor(private readonly db: Connection, private readonly databasePath: string, private readonly appVersion: string) {
     this.orders = new Orders(db);
+    this.cash = new CashRepository(db,this.orders);
     this.catalog = new CatalogRepository(db);
     this.restaurant = new RestaurantRepository(db);
   }

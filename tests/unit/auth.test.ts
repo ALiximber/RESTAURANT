@@ -30,7 +30,7 @@ async function createOperational(role: Role, username = role) {
 
 describe('autenticación y autorización local', () => {
   it('exige sesión en todos los endpoints protegidos y niega operaciones desconocidas', async () => {
-    for (const channel of [IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder,IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
+    for (const channel of [IPC.cashDesk,IPC.cashWrite,IPC.checkout,IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder,IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.status, IPC.saveRestaurant, IPC.listUsers, IPC.saveUser, IPC.listAudit, IPC.updateStatus, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate, IPC.setUpdateChannel]) {
       await expect(api.execute('anonymous', channel, {})).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     }
     await expect(api.execute('anonymous', 'db:execute', 'DROP TABLE app_user')).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -77,8 +77,10 @@ describe('autenticación y autorización local', () => {
   }, 15000);
   it.each(['cashier', 'waiter', 'cook'] as const)('niega permisos administrativos en backend al rol %s', async role => {
     await auth.bootstrap('owner', owner); await createOperational(role);
+    if(role==='waiter') for(const channel of [IPC.cashDesk,IPC.cashWrite,IPC.checkout]) await expect(api.execute(role,channel,{})).rejects.toMatchObject({code:'FORBIDDEN'});
+    if(role==='cashier') expect(await api.execute(role,IPC.cashDesk,{})).toMatchObject({active:[]});
     if(role==='cook'){
-      for(const channel of [IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder]) await expect(api.execute(role,channel,{})).rejects.toMatchObject({code:'FORBIDDEN'});
+      for(const channel of [IPC.cashDesk,IPC.cashWrite,IPC.checkout,IPC.posCatalog,IPC.getOrder,IPC.orderHistory,IPC.changeOrder]) await expect(api.execute(role,channel,{})).rejects.toMatchObject({code:'FORBIDDEN'});
     }else expect(await api.execute(role,IPC.orderHistory,{page:0})).toEqual([]);
     expect(await api.execute(role, IPC.status)).toMatchObject({ databasePath: '', installationId: '' });
     for (const channel of [IPC.catalog, IPC.saveCategory, IPC.saveProduct, IPC.saveRestaurant, IPC.saveUser, IPC.listUsers, IPC.listAudit, IPC.checkUpdates, IPC.downloadUpdate, IPC.installUpdate]) await expect(api.execute(role, channel, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -86,6 +88,7 @@ describe('autenticación y autorización local', () => {
   it('limita gerente a usuarios operativos sin elevar privilegios', async () => {
     await auth.bootstrap('owner', owner); await createOperational('manager');
     await expect(auth.saveUser('manager', { displayName: 'Ataque', username: 'attack', role: 'owner', active: true, password, expectedVersion: 0 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(auth.state('manager').identity?.permissions).toEqual(expect.arrayContaining(['cash.work','cash.supervise']));
     const first = auth.listUsers('manager').find(user => user.role === 'owner')!;
     await expect(auth.saveUser('manager', { id: first.id, username: first.username, displayName: first.displayName, role: first.role, active: true, expectedVersion: first.version })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(api.execute('manager', IPC.saveRestaurant, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });

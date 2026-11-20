@@ -10,6 +10,9 @@ export class LocalApi {
   constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService) {}
   async execute(context: string, channel: string, input?: unknown): Promise<unknown> {
     switch (channel) {
+      case IPC.cashDesk: return this.foundation.cash.desk(input,this.auth.require(context,'cash.work'));
+      case IPC.checkout: return this.foundation.cash.checkout(input,this.auth.require(context,'cash.work'));
+      case IPC.cashWrite: return this.foundation.cash.execute(input,this.auth.require(context,'cash.work'));
       case IPC.posCatalog: this.auth.require(context,'orders.work'); return this.foundation.catalog.list(input,true);
       case IPC.orderHistory: return this.foundation.orders.history(input,this.auth.require(context,'orders.work'));
       case IPC.getOrder: return this.foundation.orders.read(input,this.auth.require(context,'orders.work'));

@@ -1,0 +1,178 @@
+.cash-page h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+.cash-page h2 {
+  font-size: 18px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cash-layout {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.78fr) minmax(0, 2.6fr);
+  gap: 16px;
+  align-items: start;
+}
+.cash-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+}
+.cash-body,
+.cash-form,
+.cash-form fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.cash-form fieldset {
+  border: 0;
+  padding: 0;
+}
+.cash-page small,
+.cash-form small {
+  color: var(--muted);
+}
+.cash-session {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.cash-session[aria-pressed='true'],
+.cash-cut {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cash-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+.cash-cards div,
+.cash-cut {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cash-cards strong {
+  display: block;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.cash-cards div:first-child {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.cash-box p {
+  margin: 10px 0;
+}
+.cash-entries,
+.checkout-lines {
+  padding: 0;
+  list-style: none;
+  margin: 8px 0;
+}
+.cash-entries li {
+  display: grid;
+  gap: 3px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.cash-entries li > div,
+.checkout-lines li,
+.cash-totals div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.cash-entries summary,
+.cash-form summary {
+  cursor: pointer;
+}
+.cash-entries details small {
+  display: block;
+}
+.cash-entries .button {
+  justify-self: start;
+}
+.cash-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.cash-check input {
+  width: 19px;
+  height: 19px;
+}
+.cash-totals {
+  margin: 0;
+}
+.cash-totals div {
+  padding: 4px;
+}
+.cash-totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.cash-totals div:last-child {
+  font-size: 19px;
+  font-weight: 700;
+  border-top: 1px solid var(--border);
+  color: var(--success);
+}
+.ds-dialog:has(.checkout-layout) {
+  width: min(900px, calc(100vw - 32px));
+}
+.checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 24px;
+  align-items: start;
+}
+.checkout-summary {
+  display: grid;
+  gap: 14px;
+  background: var(--canvas);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.cash-form .field {
+  margin: 0;
+}
+.checkout-lines li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.cash-form .cash-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+@media (max-width: 680px) {
+  .checkout-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}
+@media (max-width: 850px) {
+  .cash-layout {
+    grid-template-columns: 1fr;
+  }
+  .cash-box {
+    padding: 14px;
+  }
+}

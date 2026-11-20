@@ -117,7 +117,7 @@ try {
   await launch(); await authenticate();
   assert.equal((await state()).currentVersion, '0.2.1-test.2');
   const after = (await page.evaluate(() => window.mesaCloud.getStatus())).data;
-  assert.equal(after.schemaVersion, 6);
+  assert.equal(after.schemaVersion, 7);
   record(`Migración de esquema ${before.schemaVersion} a ${after.schemaVersion} con PATH limitado a System32.`);
   assert.equal(after.installationId, before.installationId); assert.deepEqual(after.restaurant, before.restaurant);
   assert.ok((await readdir(join(profile, 'backups', 'updates'))).some(file => file.endsWith('.sqlite.json')));

@@ -18,6 +18,10 @@ export default defineConfig(({ command }) => {
       },
     }],
     build: { outDir: 'dist/renderer', emptyOutDir: true },
-    server: { host: '127.0.0.1', port: 5173, strictPort: true },
+    optimizeDeps: { entries: ['index.html'] },
+    server: {
+      host: '127.0.0.1', port: 5173, strictPort: true,
+      watch: { ignored: ['**/artifacts/**', '**/release/**', '**/dist/**', '**/playwright-report/**', '**/test-results/**'] },
+    },
   };
 });

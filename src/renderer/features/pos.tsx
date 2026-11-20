@@ -17,6 +17,7 @@ import { Button } from '../components/ui/button';
 import { Field, SelectField, TextAreaField } from '../components/ui/field';
 import { Dialog } from '../components/ui/dialog';
 import { Notification } from '../components/ui/notification';
+import {CheckoutDialog} from './checkout';
 import './pos.css';
 const fmt = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 const money = (n: number) => fmt.format(n / 100);
@@ -25,6 +26,7 @@ const msg = (error: unknown) => (error instanceof Error ? error.message : 'Error
 type Popup = 'history' | 'line' | 'note' | 'discount' | 'cancelled' | 'pending' | 'remove' | null;
 
 export function Pos({ identity }: { identity: Identity }) {
+  const [checkoutOpen,setCheckoutOpen]=useState(false);
   const supervisor = identity.permissions.includes('orders.supervise');
   const [order, setOrder] = useState<Order | null>(null);
   const draftId = useRef(crypto.randomUUID() as string),
@@ -413,12 +415,13 @@ export function Pos({ identity }: { identity: Identity }) {
                 )}
               </>
             )}
-            {order && (order.state === 'suspended' || (order.state === 'pending' && supervisor)) && (
+            {order && identity.permissions.includes('cash.work') && (order.state==='pending'||order.state==='paid') && <Button disabled={busy} onClick={()=>setCheckoutOpen(true)}>{order.state==='paid'?'Detalle de cobro':'Cobrar pedido'}</Button>}
+            {order && !order.cashSessionId && (order.state === 'suspended' || (order.state === 'pending' && supervisor)) && (
               <Button disabled={busy} onClick={() => void write({ type: 'state', state: 'open' })}>
                 Reabrir
               </Button>
             )}
-            {order && supervisor && order.state !== 'cancelled' && (
+            {order && !order.cashSessionId && supervisor && order.state !== 'paid' && order.state !== 'cancelled' && (
               <Button variant="ghost" disabled={busy} onClick={() => setPopup('cancelled')}>
                 Cancelar pedido
               </Button>
@@ -442,6 +445,7 @@ export function Pos({ identity }: { identity: Identity }) {
           <small role="status">{notice}</small>
         </aside>
       </div>
+      {checkoutOpen&&order&&<CheckoutDialog id={order.id} close={()=>setCheckoutOpen(false)} onOrder={setOrder}/>}
       <Dialog
         open={!!selected}
         title={selected?.name ?? 'Opciones'}

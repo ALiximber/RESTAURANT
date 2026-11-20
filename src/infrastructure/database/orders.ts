@@ -39,7 +39,7 @@ export class Orders {
   private find(id: string, actor: Identity): Order | undefined {
     const row = this.db
       .prepare(
-        `SELECT id,folio,employee,employee_id AS employeeId,created,updated,version,state,note,lines,rate,included,
+        `SELECT id,folio,employee,employee_id AS employeeId,cash_session_id AS cashSessionId,created,updated,version,state,note,lines,rate,included,
      discount_bps AS discountBps,subtotal,discount,tax,total FROM local_order WHERE id=?`,
       )
       .get(id);
@@ -128,6 +128,7 @@ export class Orders {
         }
         const supervisor = actor.permissions.includes('orders.supervise');
         if (action.type === 'state') {
+          if(order.cashSessionId) throw new AppError('CONFLICT','El pedido tiene cobros confirmados. Revisa los movimientos de caja.');
           const next = action.state;
           if (next === 'cancelled' && !supervisor)
             throw new AppError('FORBIDDEN', 'Se requiere autorización para cancelar.');

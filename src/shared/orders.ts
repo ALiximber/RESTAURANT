@@ -2,9 +2,10 @@ import { z } from 'zod';
 
 const id = z.string().uuid();
 const note = z.string().trim().max(300);
-export const states = ['open', 'suspended', 'pending', 'cancelled'] as const;
+export const states = ['open', 'suspended', 'pending', 'cancelled','paid'] as const;
 export type OrderState = (typeof states)[number];
 export const stateNames: Record<OrderState, string> = {
+  paid:'Pagado',
   open: 'Abierto',
   suspended: 'Suspendido',
   pending: 'Pendiente de pago',
@@ -52,6 +53,7 @@ export interface Order {
   folio: number;
   employee: string;
   employeeId: string;
+  cashSessionId:string|null;
   created: string;
   updated: string;
   version: number;

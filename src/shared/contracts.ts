@@ -45,7 +45,11 @@ export type ErrorCode = 'VALIDATION' | 'CONFLICT' | 'INTERNAL' | 'FORBIDDEN' | '
 export type Result<T> = { ok: true; data: T } | { ok: false; error: { code: ErrorCode; message: string } };
 import type { CatalogFilter, CatalogPage, Product, Category } from './catalog';
 import type { Order, Command, OrderSummary,HistoryFilter } from './orders';
+import type { Desk,DeskQuery,Checkout,CashCommand } from './cash';
 export interface DesktopApi {
+  cashDesk(input:DeskQuery):Promise<Result<Desk>>;
+  checkout(input:string):Promise<Result<Checkout>>;
+  cashWrite(input:CashCommand):Promise<Result<{sessionId:string;requestId:string}>>;
  posCatalog(input:CatalogFilter):Promise<Result<CatalogPage>>;
  orderHistory(input:HistoryFilter):Promise<Result<OrderSummary[]>>;
  getOrder(input:string):Promise<Result<Order>>;
@@ -71,4 +75,4 @@ export interface DesktopApi {
   installUpdate(input: { version: string; approved: true }): Promise<Result<UpdateState>>;
   setUpdateChannel(input: UpdateChannel): Promise<Result<UpdateState>>;
 }
-export const IPC = { posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;
+export const IPC = { cashDesk:'cash:desk',checkout:'cash:checkout',cashWrite:'cash:write',posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;

@@ -51,7 +51,7 @@ contextIsolation, sandbox y webSecurity habilitados; Node deshabilitado en rende
 
 El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exige manifiesto Ed25519, versión/canal coherentes, tamaño/SHA-512 y Authenticode autorizado. Producción deshabilitada hasta configurar distribución. Descargar no implica instalar; se exige propietario, confirmación de la versión, mantenimiento exclusivo y respaldo válido. Cerrar normalmente no instala. [Detalles y límites](docs/UPDATES.md).
 
-`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 6 consulta los pedidos abiertos o pendientes de pago antes de entrar en mantenimiento. Los suspendidos y cancelados permiten la actualización. Un esquema desconocido bloquea el reinicio.
+`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 7 consulta las sesiones de caja activas y los pedidos abiertos o pendientes de pago antes de entrar en mantenimiento. Los suspendidos y cancelados permiten la actualización. Un esquema desconocido bloquea el reinicio.
 
 ## Evolución pendiente
 

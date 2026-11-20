@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type DesktopApi } from '../shared/contracts';
 
 const api: DesktopApi = Object.freeze({
+  cashDesk:(input:Parameters<DesktopApi['cashDesk']>[0])=>ipcRenderer.invoke(IPC.cashDesk,input),
+  checkout:(id:string)=>ipcRenderer.invoke(IPC.checkout,id),
+  cashWrite:(input:Parameters<DesktopApi['cashWrite']>[0])=>ipcRenderer.invoke(IPC.cashWrite,input),
   posCatalog: (input:Parameters<DesktopApi['posCatalog']>[0])=>ipcRenderer.invoke(IPC.posCatalog,input),
   orderHistory: (input:Parameters<DesktopApi['orderHistory']>[0])=>ipcRenderer.invoke(IPC.orderHistory,input),
   getOrder: (input:Parameters<DesktopApi['getOrder']>[0])=>ipcRenderer.invoke(IPC.getOrder,input),

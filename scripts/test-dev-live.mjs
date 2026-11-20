@@ -49,6 +49,20 @@ try {
   assert.equal(pids.length, 1);
   console.log('PASS: ventana visible, React e IPC disponibles y cambio de metadatos sin recompilación.');
   await page.getByLabel('Tu nombre', { exact: true }).fill('Estado conservado');
+  await mkdir('artifacts', { recursive: true });
+  const report = await mkdtemp(join('artifacts', 'dev-watch-'));
+  const navigations = [];
+  const observeFrame = frame => { if (frame === page.mainFrame()) navigations.push(frame.url()); };
+  page.on('framenavigated', observeFrame);
+  try {
+    await writeFile(join(report, 'index.html'), '<title>Reporte temporal</title>');
+    await new Promise(resolve => setTimeout(resolve, 450));
+  } finally { await rm(report, { recursive: true, force: true }); }
+  await new Promise(resolve => setTimeout(resolve, 450));
+  page.off('framenavigated', observeFrame);
+  assert.equal(navigations.length, 0);
+  await expect(page.getByLabel('Tu nombre', { exact: true })).toHaveValue('Estado conservado');
+  console.log('PASS: crear y retirar un reporte HTML mantiene la ventana y el formulario.');
   await edit('src/renderer/components/ui/field.tsx', source => source.replaceAll('className="field"', 'className="field hmr-check"'));
   await expect(page.locator('.hmr-check').first()).toBeVisible();
   await expect(page.getByLabel('Tu nombre', { exact: true })).toHaveValue('Estado conservado');

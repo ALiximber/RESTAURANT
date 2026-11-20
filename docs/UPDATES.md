@@ -75,7 +75,7 @@ Las pruebas locales validan autenticidad por Ed25519 y omiten Authenticode **sol
 
 Los snapshots previos viven en `%APPDATA%\MesaCloud Local\backups\updates`, junto con versión origen/destino, esquema y SHA-256. Se usa `node:sqlite.backup` sobre la conexión abierta, no copia indiscriminada del archivo WAL. Las pruebas abrieron un snapshot y recuperaron registros reales. Esta función no sustituye todavía el módulo general de respaldos programados/importación/restauración.
 
-Esta fase no tiene ventas activas porque el POS aún no existe. `OperationGate` bloquea operaciones de escritura pendientes y un esquema financiero futuro desconocido bloquea instalación. **La Fase 3 deberá registrar su actividad de pedidos/cobros/caja en ese guard antes de autorizar actualizaciones de ese esquema.** No modificar esa comprobación a `false` para habilitar una actualización.
+En el esquema 7, `OperationGate` protege todas las escrituras de caja. Una sesión abierta o un pedido abierto o pendiente de pago bloquean el reinicio de actualización. Las operaciones financieras comprueban el mantenimiento antes de entrar en su transacción. Los esquemas desconocidos bloquean la instalación.
 
 No hay rollback automático de binario o datos, y no se promete protección frente a un corte eléctrico durante NSIS. Si una migración falla, su transacción revierte y los archivos se conservan. Para recuperación: cerrar MesaCloud, conservar la base dañada completa y los snapshots, validar una copia compatible antes de restaurar con autorización explícita. Nunca abrir una base migrada con un binario anterior ni sobrescribir datos automáticamente.
 

@@ -203,6 +203,130 @@ test('opera POS offline, recupera el pedido tras cierre inesperado y lo prepara 
   await expect(page.locator('.pos-ticket header')).toContainText('Cancelado');
 });
 
+test('cobra sin internet, recupera un abono después de un cierre forzado y conserva el corte', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  const seeded = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      categoryId = crypto.randomUUID();
+    const restaurant = await api.saveRestaurant({
+      name: 'Café de pruebas',
+      address: '',
+      phone: '',
+      timezone: 'America/Mexico_City',
+      taxIncluded: true,
+      taxBps: 1600,
+      expectedVersion: 0,
+    });
+    const cat = await api.saveCategory({
+      id: categoryId,
+      name: 'Especiales',
+      active: true,
+      position: 0,
+      icon: '🌮',
+      version: 0,
+    });
+    const product = await api.saveProduct({
+      id: crypto.randomUUID(),
+      categoryId,
+      name: 'Menú completo',
+      sku: 'M35',
+      price: 35000,
+      active: true,
+      available: true,
+      image: null,
+      variants: [],
+      extras: [],
+      description: '',
+      version: 0,
+    });
+    return restaurant.ok && cat.ok && product.ok;
+  });
+  expect(seeded).toBe(true);
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('Caja');
+  await click('Abrir caja');
+  await page.getByLabel('Fondo inicial (MXN)').fill('100');
+  await click('Confirmar apertura');
+  await expect(page.getByRole('heading', { name: 'Caja principal · Abierta' })).toBeVisible();
+  await click('Punto de venta');
+  await page.getByRole('button', { name: /Menú completo.*Agregar/ }).click();
+  await click('Preparar para cobro');
+  await click('Confirmar');
+  await click('Cobrar pedido');
+  const saldo = () => page.locator('.cash-totals dd').last();
+  await expect(saldo()).toHaveText('$350.00');
+  await page.getByLabel('Importe a aplicar (MXN)').fill('150');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('200');
+  await expect(page.getByText('Cambio a devolver')).toContainText('$50.00');
+  await page.getByRole('button', { name: 'Confirmar pago' }).dblclick();
+  await expect(saldo()).toHaveText('$200.00');
+  const proc = application!.process(),
+    exited = new Promise<void>((r) => proc.once('exit', () => r()));
+  if (process.platform === 'win32')
+    execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGKILL');
+  await exited;
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await click('Punto de venta');
+  await click('Pedidos e historial');
+  await page.getByRole('button', { name: /P-000001 · Pendiente/ }).click();
+  await click('Cobrar pedido');
+  await expect(saldo()).toHaveText('$200.00');
+  await page.getByLabel('Método de pago').selectOption('card');
+  await page.getByLabel('Referencia externa (opcional)').fill('EXT-10');
+  await page.getByLabel('Confirmo que el pago').check();
+  await checkAccessibility(page);
+  await page.screenshot({ path: info.outputPath('pago-mixto.png') });
+  await click('Confirmar pago');
+  await expect(page.getByText('Pedido pagado', { exact: true })).toBeVisible();
+  await expect(saldo()).toHaveText('$0.00');
+  await click('Terminar');
+  await click('Caja');
+  await expect(page.locator('.cash-entries li')).toHaveCount(2);
+  await click('Cerrar caja');
+  await page.getByLabel('Efectivo contado (MXN)').fill('249.50');
+  await click('Confirmar cierre');
+  await expect(page.locator('.cash-cut')).toContainText('Diferencia −$0.50');
+  await checkAccessibility(page);
+  await page.screenshot({ path: info.outputPath('corte.png'), fullPage: true });
+  await application!.close();
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await click('Caja');
+  await expect(page.locator('.cash-cut')).toContainText('Diferencia −$0.50');
+  await expect(page.locator('.cash-entries li')).toHaveCount(2);
+  await click('Abrir caja');
+  await page.getByLabel('Fondo inicial (MXN)').fill('50');
+  await click('Confirmar apertura');
+  await expect(page.getByRole('heading', { name: 'Caja principal · Abierta' })).toBeVisible();
+  await page.getByRole('button', { name: /Caja principal.*Cerrada/ }).click();
+  const card = page.locator('.cash-entries li').filter({ hasText: 'Tarjeta externa' });
+  await card.getByRole('button', { name: 'Corregir movimiento' }).click();
+  await page.getByLabel('Operación correctiva').selectOption('refund');
+  await page.getByLabel('Motivo', { exact: true }).fill('Devolución realizada en terminal');
+  await page.getByLabel('Confirmo que la devolución').check();
+  await click('Confirmar corrección');
+  await expect(page.locator('.cash-entries')).toContainText('Devolución manual');
+  await click('Punto de venta');
+  await click('Pedidos e historial');
+  await page.getByRole('button', { name: /P-000001 · Pendiente/ }).click();
+  await click('Cobrar pedido');
+  await expect(saldo()).toHaveText('$200.00');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('220');
+  await click('Confirmar pago');
+  await expect(saldo()).toHaveText('$0.00');
+  await click('Terminar');
+  await click('Caja');
+  await click('Activar modo oscuro');
+  await checkAccessibility(page);
+  await expect(page.locator('.cash-cards').getByText('$250.00', { exact: true })).toBeVisible();
+});
+
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -232,7 +356,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());
