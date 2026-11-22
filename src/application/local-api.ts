@@ -7,9 +7,15 @@ import { installUpdateSchema, updateChannelSchema } from '../shared/updates';
 
 /** All transports must enter here. The context is supplied by main, never by renderer data. */
 export class LocalApi {
-  constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService) {}
+  constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService,private readonly devices?:{list:()=>Promise<string[]>;normalize:(b:Buffer)=>Buffer}) {}
   async execute(context: string, channel: string, input?: unknown): Promise<unknown> {
     switch (channel) {
+      case IPC.salesHistory:return this.foundation.sales.history(input,this.auth.require(context,'cash.work'));
+      case IPC.receipt:return this.foundation.sales.detail(input,this.auth.require(context,'cash.work'));
+      case IPC.dashboard:return this.foundation.sales.dashboard(this.auth.require(context,'cash.work',false));
+      case IPC.printReceipt:return this.foundation.printing.enqueue(input,this.auth.require(context,'cash.work'));
+      case IPC.printConfig:{const config=this.foundation.printing.config(this.auth.require(context,'restaurant.write'));return {...config,printers:await this.devices?.list()??[]};}
+      case IPC.savePrintConfig:{this.auth.require(context,'restaurant.write');const printers=await this.devices?.list()??[];return this.foundation.printing.save(input,this.auth.require(context,'restaurant.write'),printers,b=>this.devices!.normalize(b));}
       case IPC.cashDesk: return this.foundation.cash.desk(input,this.auth.require(context,'cash.work'));
       case IPC.checkout: return this.foundation.cash.checkout(input,this.auth.require(context,'cash.work'));
       case IPC.cashWrite: return this.foundation.cash.execute(input,this.auth.require(context,'cash.work'));

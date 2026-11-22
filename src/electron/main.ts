@@ -11,6 +11,7 @@ import { isTrustedSender, safeAsyncResult } from './security';
 import { AuthService } from '../application/auth-service';
 import { LocalApi } from '../application/local-api';
 import { OperationGate } from '../application/operation-gate';
+import { startPrinting,printerDevices } from './printing';
 import { createUpdates } from './updates';
 
 app.setName('MesaCloud Local');
@@ -51,12 +52,13 @@ else {
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 7 ? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 8 ? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
-    const api = new LocalApi(auth, service, updates.service);
-    const mutations: readonly string[] = [IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const devices=printerDevices(()=>mainWindow);
+    const api = new LocalApi(auth, service, updates.service,devices);
+    const mutations: readonly string[] = [IPC.savePrintConfig,IPC.printReceipt,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
@@ -117,6 +119,7 @@ else {
       if (devUrl) console.log('[dev] BrowserWindow visible:', mainWindow?.isVisible());
     });
     await mainWindow.loadURL(rendererUrl);
+    app.prependOnceListener('before-quit',startPrinting(service.printing,gate,devices.list,logError));
   }).catch(error => {
     logError(error);
     dialog.showErrorBox('No se pudo iniciar MesaCloud Local', `Tus archivos se conservaron. Consulta ${join(app.getPath('userData'), 'logs', 'main.log')} para el diagnóstico.`);

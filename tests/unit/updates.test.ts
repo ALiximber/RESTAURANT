@@ -110,6 +110,6 @@ it('respalda una SQLite abierta mediante API online y recupera registros desde l
     const backup = await snapshotBeforeUpdate(db, directory, '0.2.0', '0.3.0');
     const restored = openDatabase(backup, migrations);
     try { expect(restored.prepare("SELECT value_json FROM settings WHERE key='proof'").get()?.value_json).toBe('"dato real"'); expect(restored.pragma('integrity_check', { simple: true })).toBe('ok'); } finally { restored.close(); }
-    expect(JSON.parse(await readFile(`${backup}.json`, 'utf8'))).toMatchObject({ from: '0.2.0', to: '0.3.0', schema: 7 });
+    expect(JSON.parse(await readFile(`${backup}.json`, 'utf8'))).toMatchObject({ from: '0.2.0', to: '0.3.0', schema: 8 });
   } finally { db.close(); await rm(directory, { recursive: true, force: true }); }
 });

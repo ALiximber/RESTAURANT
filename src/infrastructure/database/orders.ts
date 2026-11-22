@@ -136,6 +136,7 @@ export class Orders {
             (order.state === 'open' && ['suspended', 'pending', 'cancelled'].includes(next)) ||
             (order.state === 'suspended' && ['open', 'cancelled'].includes(next)) ||
             (order.state === 'pending' && supervisor && ['open', 'cancelled'].includes(next));
+          if (next === 'open' && order.state==='pending' && this.db.prepare("SELECT 1 FROM receipt WHERE order_id=? AND kind='sale'").get(order.id)) throw new AppError('CONFLICT','La venta registrada conserva sus artículos originales.');
           if (!valid || (next === 'pending' && !order.lines.length))
             throw new AppError('CONFLICT', 'Cambio de estado no permitido.');
           order.state = next;

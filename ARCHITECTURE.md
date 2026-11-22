@@ -1,5 +1,15 @@
 ﻿# Arquitectura
 
+## Comprobantes, impresión y ventas en el esquema 8
+
+`cash-repository.ts` invoca a `receipt-capture.ts` en la misma transacción inmediata que actualiza el saldo y escribe el diario. SQLite exige un único original por pedido y un único comprobante por movimiento. Las líneas provienen del pedido congelado, los importes del cobro confirmado y el desglose por tasa del mismo algoritmo de redondeo por línea. Cada documento retiene el nombre, contacto, zona horaria, pie y referencia al PNG de la fecha de emisión. Una devolución registra un importe negativo. Una nueva liquidación tras una reversión registra el saldo recuperado.
+
+Al abrir una instalación alpha.3, el respaldo previo precede a la migración 008. La migración recorre el diario financiero por lotes y obtiene la identidad histórica del comercio desde el registro de cambios del establecimiento. Cuando hubo ediciones posteriores que impiden atribuir un desglose de artículos, el comprobante recuperado indica que ese desglose histórico está indisponible. El proceso conserva cortes, diarios e identificadores y omite el envío automático de ventas antiguas.
+
+`print-queue.ts` persiste cada intención con actor, impresora, ancho, copias, número de intento y resultado. La solicitud incluye la última operación observada para impedir dos envíos al pulsar dos veces. `printing.ts` reserva un trabajo y llama a Electron desde una ventana aislada con HTML escapado y logotipo PNG validado y recodificado. Durante el envío mantiene activo OperationGate hasta 45 segundos. El arranque recupera pendientes y marca como desconocidos los trabajos que quedaron enviándose. Solo una decisión explícita permite repetir estos últimos. La confirmación nativa registra aceptación del trabajo por el sistema de impresión.
+
+`sales.ts` pagina 25 comprobantes por consulta y aplica el alcance del usuario. Calcula límites diarios en UTC a partir de la zona IANA del establecimiento. El bruto suma originales emitidos, el conteo cuenta esos originales y el promedio divide bruto entre conteo con redondeo al centavo. El neto incorpora devoluciones y anulaciones de cobros ya reconocidos y liquidaciones posteriores. Los métodos suman movimientos financieros de pedidos por fecha del movimiento, con signo e incluidos los abonos. Las aperturas, ingresos y retiros quedan en caja. El panel cuenta pedidos abiertos, suspendidos o pendientes en el local y sesiones de caja abiertas dentro del alcance del usuario.
+
 ## Monolito modular local
 
 ```text
@@ -51,7 +61,7 @@ contextIsolation, sandbox y webSecurity habilitados; Node deshabilitado en rende
 
 El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exige manifiesto Ed25519, versión/canal coherentes, tamaño/SHA-512 y Authenticode autorizado. Producción deshabilitada hasta configurar distribución. Descargar no implica instalar; se exige propietario, confirmación de la versión, mantenimiento exclusivo y respaldo válido. Cerrar normalmente no instala. [Detalles y límites](docs/UPDATES.md).
 
-`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 7 consulta las sesiones de caja activas y los pedidos abiertos o pendientes de pago antes de entrar en mantenimiento. Los suspendidos y cancelados permiten la actualización. Un esquema desconocido bloquea el reinicio.
+`OperationGate` rechaza escrituras mientras prepara instalación y bloquea reinicio con operaciones activas. El esquema 8 consulta las sesiones de caja activas y los pedidos abiertos o pendientes de pago antes de entrar en mantenimiento. Los suspendidos y cancelados permiten la actualización. Un esquema desconocido bloquea el reinicio.
 
 ## Evolución pendiente
 

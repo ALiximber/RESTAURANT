@@ -83,7 +83,7 @@ try {
   await page.getByLabel('Usuario', { exact: true }).fill('hmr.owner');
   await page.getByLabel('Contraseña', { exact: true }).fill('Prueba-HMR-local-2026!');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Bienvenido a Negocio persistente HMR' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operación de Negocio persistente HMR' })).toBeVisible();
   assert.equal(pids.length, 3); assert.equal(output.includes('excedió 8 s'), false);
   console.log('PASS: main y preload reinician limpiamente; SQLite y cuenta se conservan, sesión cerrada.');
   await edit('src/electron/preload.ts', source => `${source}\nexport const = ;\n`);

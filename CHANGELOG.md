@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.3.0 · Entrega 3.4
+
+- Comprobantes emitidos dentro de la transacción de cobro, instantáneas de comercio y artículos, impuestos, efectivo y cambio. Las correcciones se registran por separado.
+- Migración 008 con respaldo previo, recuperación de los cobros anteriores, cola persistente de impresión y control de reintentos. Un envío interrumpido queda con resultado desconocido.
+- Preferencias de impresora y logotipo local, formatos térmicos de 58 y 80 mm, confirmación de venta, historial paginado con filtros y panel por día local.
+- Un pedido con venta original conserva sus artículos después de una reversión completa. Continúa admitiendo liquidación del saldo o cancelación autorizada.
+
 ## 0.3.0-alpha.3 · Entrega 3.3
 
 - Caja por terminal y empleado, arqueo con fondo, efectivo esperado y contado, diferencia y corte histórico.

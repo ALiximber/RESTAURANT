@@ -21,8 +21,10 @@ import type { UpdateState } from '../shared/updates';
 import { Catalog } from './features/catalog';
 import { CashPanel } from './features/cash-panel';
 import { Pos } from './features/pos';
-type Page = 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
-const titles = {cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
+import {Operations,SalesPage} from './features/sales';
+import {PrinterSettings} from './features/receipts';
+type Page = 'sales' | 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
+const titles = {sales:'Historial de ventas',cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'; }
 
 export function App() {
@@ -49,7 +51,7 @@ export function App() {
   }
   useEffect(() => { void refresh(); }, []);
   const go = (destination: Page) => {
-    if ((destination === 'cash' && !can('cash.work')) || (destination === 'pos' && !can('orders.work')) || (destination === 'catalog' && !can('catalog.manage')) || (destination === 'users' && !can('users.read')) || (destination === 'audit' && !can('audit.read')) || (['system', 'updates'].includes(destination) && !can('system.read'))) return;
+    if ((['sales','cash'].includes(destination) && !can('cash.work')) || (destination === 'pos' && !can('orders.work')) || (destination === 'catalog' && !can('catalog.manage')) || (destination === 'users' && !can('users.read')) || (destination === 'audit' && !can('audit.read')) || (['system', 'updates'].includes(destination) && !can('system.read'))) return;
     setPage(destination);
   };
   async function logout() { try { unwrap(await desktop().logout()); await refreshAuth(); } catch (caught) { setError(errorMessage(caught)); } }
@@ -65,6 +67,7 @@ export function App() {
         <button className={`nav-item ${page === 'home' ? 'active' : ''}`} onClick={() => go('home')} aria-current={page === 'home' ? 'page' : undefined}><LayoutDashboard size={19} />Inicio</button>
         {can('orders.work') && <button className={`nav-item ${page==='pos'?'active':''}`} aria-current={page==='pos'?'page':undefined} onClick={()=>go('pos')}><ShoppingBag size={19}/>Punto de venta</button>}
         {can('cash.work') && <button className={`nav-item ${page === 'cash' ? 'active' : ''}`} aria-current={page==='cash'?'page':undefined} onClick={()=>go('cash')}><Wallet size={19}/>Caja</button>}
+        {can('cash.work') && <button className={'nav-item '+(page==='sales'?'active':'')} onClick={()=>go('sales')}><History size={19}/>Historial de ventas</button>}
         {[[UtensilsCrossed, 'Mesas'], [ClipboardList, 'Cocina']].map(([Icon, name]) => {
           const NavIcon = Icon as typeof ShoppingBag;
           return <button key={String(name)} className="nav-item future" disabled aria-label={String(name)} title="Disponible en una siguiente fase"><NavIcon size={19} /><span>{String(name)}</span><LockKeyhole size={12} /></button>;
@@ -84,11 +87,13 @@ export function App() {
         {page !== 'updates' && updateNotice && ['available', 'ready'].includes(updateNotice.phase) && <Notification>Actualización {updateNotice.availableVersion}: {updateNotice.phase === 'ready' ? 'lista para instalar cuando lo autorices.' : 'disponible para descargar.'}<Button variant="outline" onClick={() => go('updates')}>Ver actualización</Button></Notification>}
         {error && <div className="error-banner" role="alert"><div><strong>No se pudo conectar con la aplicación</strong><p>{error}</p></div><Button variant="outline" onClick={() => void refresh()}>Reintentar</Button></div>}
         {loading && !status ? <div className="loading" role="status"><LoaderCircle className="spin" />Abriendo tu espacio de trabajo…</div> : status && <>
+          {page==='sales'&&can('cash.work')&&<SalesPage zone={status.restaurant?.timezone??'America/Mexico_City'}/>}
           {page==='cash' && can('cash.work') && <CashPanel key={identity.user.id} identity={identity}/>}
           {page === 'pos' && can('orders.work') && <Pos key={identity.user.id} identity={identity}/>}
           {page === 'catalog' && can('catalog.manage') && <Catalog />}
           {page === 'home' && <Home status={status} go={go} />}
           {page === 'settings' && <RestaurantForm status={status} onSaved={next => setStatus({ ...status, restaurant: next })} />}
+          {page==='settings'&&status.restaurant&&identity.user.role==='owner'&&<PrinterSettings restaurant={status.restaurant}/>}
           {page === 'users' && can('users.read') && <UsersPage />}
           {page === 'audit' && can('audit.read') && <AuditPage restaurant={status.restaurant} />}
           {page === 'updates' && can('system.read') && <UpdatesPage />}
@@ -104,6 +109,7 @@ export function App() {
 function Home({ status, go }: { status: SystemStatus; go: (page: Page) => void }) {
   const configured = Boolean(status.restaurant);
   const { identity } = useAuth();
+  if(status.restaurant&&identity.permissions.includes('cash.work'))return <Operations name={status.restaurant.name} zone={status.restaurant.timezone} own={!identity.permissions.includes('cash.supervise')} go={go}/>;
   return <>
     <div className="page-heading"><div><div className="eyebrow">TU RESTAURANTE, EN UN SOLO LUGAR</div><h1>{configured ? `Bienvenido a ${status.restaurant?.name}` : 'Un buen servicio empieza aquí.'}</h1><p>Prepara tu espacio de trabajo y comienza con una base sólida.</p></div><span className="pill"><span className="status-dot" />Equipo principal</span></div>
     <section className={`hero-card ${configured ? 'hero-compact' : ''}`}>
@@ -127,5 +133,5 @@ function System({ status, refreshing, refresh }: { status: SystemStatus; refresh
     ['Conexiones de red', 'Deshabilitadas · no hay servidor LAN'],
     ['Última configuración guardada', status.restaurant ? formatDateTime(status.restaurant.updatedAt, status.restaurant) : 'Sin configurar'],
   ];
-  return <><div className="page-heading"><div><div className="eyebrow">DIAGNÓSTICO LOCAL</div><h1>Todo comienza con una base confiable.</h1><p>Información real de esta instalación, consultada directamente en el equipo.</p></div><Button variant="outline" disabled={refreshing} onClick={refresh}>{refreshing && <LoaderCircle size={16} className="spin" />}Actualizar</Button></div><div className="status-grid"><StatusCard icon={Database} label="Persistencia" value="SQLite activa" detail="WAL · escritura transaccional" /><StatusCard icon={ShieldCheck} label="Ventana aislada" value="Sandbox" detail="Sin acceso directo a Node.js" /><StatusCard icon={HardDrive} label="Modo de trabajo" value="Local" detail="No requiere cuenta en la nube" /></div><section className="panel diagnostics"><div className="panel-heading"><div><h2>Detalles de la instalación</h2><p>Útiles para mantenimiento y soporte técnico.</p></div><Monitor size={24} /></div><dl>{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section><div className="info-banner"><CircleHelp size={20} /><p><strong>Aplicación base con acceso local.</strong> Aún no incluye ventas, respaldos operativos ni activación comercial. No la uses para cobrar hasta validar los módulos financieros.</p></div></>;
+  return <><div className="page-heading"><div><div className="eyebrow">DIAGNÓSTICO LOCAL</div><h1>Todo comienza con una base confiable.</h1><p>Información real de esta instalación, consultada directamente en el equipo.</p></div><Button variant="outline" disabled={refreshing} onClick={refresh}>{refreshing && <LoaderCircle size={16} className="spin" />}Actualizar</Button></div><div className="status-grid"><StatusCard icon={Database} label="Persistencia" value="SQLite activa" detail="WAL · escritura transaccional" /><StatusCard icon={ShieldCheck} label="Ventana aislada" value="Sandbox" detail="Sin acceso directo a Node.js" /><StatusCard icon={HardDrive} label="Modo de trabajo" value="Local" detail="No requiere cuenta en la nube" /></div><section className="panel diagnostics"><div className="panel-heading"><div><h2>Detalles de la instalación</h2><p>Útiles para mantenimiento y soporte técnico.</p></div><Monitor size={24} /></div><dl>{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section><div className="info-banner"><CircleHelp size={20} /><p><strong>Aplicación base con acceso local.</strong> Los pedidos, cobros y comprobantes se conservan en SQLite en este equipo.</p></div></>;
 }

@@ -1,5 +1,6 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { printHtml } from '../../src/shared/thermal';
+import { mkdtemp, rm,writeFile,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -34,7 +35,7 @@ async function launch(authenticate = true) {
       await page.getByRole('button', { name: 'Crear cuenta propietaria' }).click();
       await page.getByRole('button', { name: 'Ya guardé mi clave' }).click();
     } else await signIn(page, 'ana', ownerPassword);
-    await expect(page.getByRole('heading', { name: /Un buen servicio|Bienvenido a/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Un buen servicio|Operación de/ })).toBeVisible();
   }
   return page;
 }
@@ -325,6 +326,234 @@ test('cobra sin internet, recupera un abono después de un cierre forzado y cons
   await click('Activar modo oscuro');
   await checkAccessibility(page);
   await expect(page.locator('.cash-cards').getByText('$250.00', { exact: true })).toBeVisible();
+  const docs=await page.evaluate(()=>window.mesaCloud!.salesHistory({folio:1}));expect(docs.ok&&docs.data.map(r=>r.kind)).toEqual(['settlement','refund','sale']);
+});
+
+test('cajero offline conserva un solo cobro, ticket térmico y corte de $850 al reiniciar', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  const setup = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      categoryId = crypto.randomUUID(),
+      productId = crypto.randomUUID();
+    return [
+      (
+        await api.saveRestaurant({
+          name: 'Café del Centro',
+          phone: '5555555555',
+          address: 'Centro 8',
+          receiptFooter: 'Gracias por su visita',
+          timezone: 'America/Mexico_City',
+          expectedVersion: 0,
+        })
+      ).ok,
+      (
+        await api.saveCategory({
+          id: categoryId,
+          name: 'Comida',
+          position: 0,
+          active: true,
+          icon: '🌮',
+          version: 0,
+        })
+      ).ok,
+      (
+        await api.saveProduct({
+          id: productId,
+          categoryId,
+          name: 'Menú del día',
+          sku: 'DIA',
+          price: 35000,
+          active: true,
+          available: true,
+          image: null,
+          variants: [],
+          extras: [],
+          description: '',
+          version: 0,
+        })
+      ).ok,
+      (
+        await api.saveUser({
+          username: 'caja.local',
+          displayName: 'Caja local',
+          role: 'cashier',
+          active: true,
+          expectedVersion: 0,
+          password: 'Temporal-local-2026!',
+        })
+      ).ok,
+    ];
+  });
+  expect(setup).toEqual([true, true, true, true]);
+  const preferences = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      conf = await api.printConfig();
+    if (!conf.ok) throw Error(conf.error.message);
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const saved = await api.savePrintConfig({
+      ...conf.data.settings,
+      paper: 58,
+      logo: canvas.toDataURL('image/png'),
+    });
+    if (!saved.ok) throw Error(saved.error.message);
+    return { paper: saved.data.paper, printers: conf.data.printers };
+  });
+  expect(preferences.paper).toBe(58);
+  await info.attach('impresoras-detectadas', {
+    body: JSON.stringify(preferences),
+    contentType: 'application/json',
+  });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await click('Cerrar sesión');
+  await signIn(page, 'caja.local', 'Temporal-local-2026!');
+  await page.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-local-2026!');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('Caja-personal-2026!');
+  await page.getByLabel('Confirma la nueva contraseña').fill('Caja-personal-2026!');
+  await click('Guardar contraseña');
+  await signIn(page, 'caja.local', 'Caja-personal-2026!');
+  await click('Caja');
+  await click('Abrir caja');
+  await page.getByLabel('Fondo inicial (MXN)').fill('500');
+  await click('Confirmar apertura');
+  await expect(page.getByRole('heading', { name: 'Caja principal · Abierta' })).toBeVisible();
+  await click('Punto de venta');
+  await page.getByRole('button', { name: /Menú del día.*Agregar/ }).click();
+  await click('Preparar para cobro');
+  await click('Confirmar');
+  await click('Cobrar pedido');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('400');
+  await expect(page.getByText('Cambio a devolver')).toContainText('$50.00');
+  await click('Confirmar pago');
+  await expect(page.getByRole('heading', { name: 'Venta registrada correctamente' })).toBeVisible();
+  await page.getByText('Consultar comprobante', { exact: true }).click();
+  await expect(page.locator('.thermal-paper')).toContainText('Cambio $50.00');
+  await click('Imprimir ticket');
+  await expect(page.locator('.print-actions')).toContainText('La venta sigue registrada');
+  await page.screenshot({ path: info.outputPath('confirmacion.png') });
+  const receipt = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      rows = await api.salesHistory({ folio: 1 });
+    if (!rows.ok || rows.data.length !== 1) throw Error('Folio');
+    const r = await api.receipt(rows.data[0]!.id);
+    if (!r.ok) throw Error('Ticket');
+    return r.data;
+  });
+  expect(receipt.body.payments).toMatchObject([{ received: 40000, amount: 35000, changeDue: 5000 }]);
+  expect(receipt.jobs).toHaveLength(1);
+  for (const paper of [58, 80] as const) {
+    const html = printHtml(receipt, true, paper);
+    const base64 = await application!.evaluate(
+      async ({ BrowserWindow }, { html, paper }) => {
+        const w = new BrowserWindow({
+          show: false,
+          webPreferences: {
+            sandbox: true,
+            nodeIntegration: false,
+            contextIsolation: true,
+            partition: 'test-thermal',
+          },
+        });
+        try {
+          await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+          return (
+            await w.webContents.printToPDF({
+              pageSize: { width: paper / 25.4, height: 9 },
+              margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            })
+          ).toString('base64');
+        } finally {
+          w.destroy();
+        }
+      },
+      { html, paper },
+    );
+    const pdf = Buffer.from(base64, 'base64'),
+      box = pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)/);
+    expect(Math.abs(Number(box?.[1]) - (paper * 72) / 25.4)).toBeLessThan(2);
+    await writeFile(info.outputPath('ticket-' + paper + '.pdf'), pdf);
+  }
+  await application!.close();
+  application = undefined;
+  page = await launch(false);
+  await page.context().setOffline(true);
+  await signIn(page, 'caja.local', 'Caja-personal-2026!');
+  await click('Historial de ventas');
+  await page.getByRole('button', { name: /P-000001 · Venta pagada/ }).click();
+  await expect(page.locator('.thermal-paper')).toContainText('COPIA');
+  await click('Reintentar impresión');
+  await expect(page.locator('.print-actions')).toContainText('Intento 2');
+  await expect(page.locator('.print-actions')).toContainText('La venta sigue registrada');
+  const recovered = await page.evaluate(async (id) => {
+    const api = window.mesaCloud!,
+      doc = await api.receipt(id),
+      summary = await api.dashboard();
+    if (!doc.ok || !summary.ok) throw Error('Consulta');
+    return { doc: doc.data, summary: summary.data };
+  }, receipt.id);
+  expect(recovered.doc.jobs.map((j) => [j.status, j.copy])).toEqual([
+    ['error', 1],
+    ['error', 0],
+  ]);
+  expect(recovered.doc.body).toEqual(receipt.body);
+  expect(recovered.summary).toMatchObject({
+    gross: 35000,
+    count: 1,
+    average: 35000,
+    net: 35000,
+    methods: { cash: 35000 },
+  });
+  await page.keyboard.press('Escape');
+  await click('Caja');
+  await expect(page.locator('.cash-entries li')).toHaveCount(1);
+  await click('Cerrar caja');
+  await page.getByLabel('Efectivo contado (MXN)').fill('850');
+  await click('Confirmar cierre');
+  await expect(page.locator('.cash-cut')).toContainText('$850.00');
+  await expect(page.locator('.cash-cut')).toContainText('Diferencia $0.00');
+  await page.screenshot({ path: info.outputPath('corte-850.png') });
+  if (process.env.MESACLOUD_TEST_PDF_QUEUE && process.env.MESACLOUD_TEST_PDF_FILE) {
+    const device = process.env.MESACLOUD_TEST_PDF_QUEUE;
+    expect(device).toMatch(/^MesaCloud review [0-9a-f-]{36}$/);
+    await click('Cerrar sesión');
+    await signIn(page, 'ana', ownerPassword);
+    await expect(page.getByText('Ventas brutas', { exact: true })).toBeVisible();
+    const selected = await page.evaluate(async (printer) => {
+      const api = window.mesaCloud!,
+        config = await api.printConfig();
+      if (!config.ok) throw Error('Configuración');
+      return api.savePrintConfig({ ...config.data.settings, printer });
+    }, device);
+    expect(selected.ok).toBe(true);
+    await click('Historial de ventas');
+    await page.getByRole('button', { name: /P-000001 · Venta pagada/ }).click();
+    const file = process.env.MESACLOUD_TEST_PDF_FILE;
+    await click('Reintentar impresión');
+    await expect(page.locator('.print-actions p').first()).toHaveText(/Enviado al sistema de impresión/, {
+      timeout: 50000,
+    });
+    await expect
+      .poll(async () => {
+        try {
+          const pdf = await readFile(file);
+          return pdf.includes(Buffer.from('%%EOF')) ? pdf.toString('ascii', 0, 5) : '';
+        } catch {
+          return '';
+        }
+      })
+      .toBe('%PDF-');
+    await writeFile(info.outputPath('copia-controlador-windows.pdf'), await readFile(file));
+    const printed = await page.evaluate(async (id) => window.mesaCloud!.receipt(id), receipt.id);
+    expect(printed.ok && printed.data.jobs[0]).toMatchObject({
+      status: 'sent',
+      copy: 1,
+      printer: device,
+      attempt: 3,
+    });
+  }
 });
 
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
@@ -341,8 +570,8 @@ test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}
   await expect(page.getByRole('status')).toHaveText('Los datos de tu establecimiento se guardaron correctamente.');
   await application!.close(); application = undefined;
   page = await launch();
-  await expect(page.getByRole('heading', { name: 'Bienvenido a Café de integración' })).toBeVisible();
-  await expect(page.locator('.hero-card')).toHaveClass(/hero-compact/);
+  await expect(page.getByRole('heading', { name: 'Operación de Café de integración' })).toBeVisible();
+  await expect(page.getByText('Ventas brutas',{exact:true})).toBeVisible();
   await page.getByRole('button', { name: 'Ver mi establecimiento' }).click();
   await expect(page.getByLabel('Dirección', { exact: true })).toHaveValue('Av. México 123');
   await page.getByRole('button', { name: 'Sistema', exact: true }).click();
@@ -356,7 +585,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());
@@ -383,7 +612,7 @@ test('recupera el último guardado tras terminar el proceso inesperadamente', as
   await exited;
   application = undefined;
   page = await launch();
-  await expect(page.getByRole('heading', { name: 'Bienvenido a Persistencia ante cierre' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operación de Persistencia ante cierre' })).toBeVisible();
   const result = await page.evaluate(() => window.mesaCloud!.getStatus());
   expect(result).toMatchObject({ ok: true, data: { integrity: 'ok', restaurant: { name: 'Persistencia ante cierre', version: 1 } } });
 });
@@ -488,7 +717,7 @@ test('legibilidad, teclado, diálogos y resoluciones con ambos temas', async ({}
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByRole('status')).toContainText('se guardaron correctamente');
   await page.getByRole('button', { name: 'Inicio', exact: true }).click();
-  await expect(page.locator('.hero-card')).toHaveClass(/hero-compact/);
+  await expect(page.getByText('Ventas brutas',{exact:true})).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('inicio-configurado.png'), fullPage: true });
   for (const dark of [false, true]) {
     if (dark) await page.getByRole('button', { name: 'Activar modo oscuro' }).click();

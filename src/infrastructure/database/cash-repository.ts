@@ -17,6 +17,7 @@ import {
 import type { Identity } from '../../shared/auth';
 import type { Order } from '../../shared/orders';
 import type { Connection } from './connection';
+import { captureReceipt } from './receipt-capture';
 import { Orders } from './orders';
 
 const sessionSql = `SELECT s.id,s.terminal_id terminalId,t.name terminal,s.employee_id employeeId,s.employee_name employee,
@@ -145,7 +146,9 @@ export class CashRepository {
         const entries = this.db
           .prepare(entrySql + ' WHERE e.order_id=? ORDER BY e.rowid')
           .all(id) as unknown as CashEntry[];
-        return { order, paid, balance: order.total - paid, entries, active: this.sessions(actor, 0, true) };
+        const receipt = this.db.prepare("SELECT id FROM receipt WHERE order_id=? AND kind IN ('sale','settlement') AND (? OR actor=?) ORDER BY rowid DESC LIMIT 1").get(id, Number(actor.permissions.includes('cash.supervise')), actor.user.id);
+        if(order.state==='paid' && !receipt) throw new AppError('FORBIDDEN','Venta de otra cuenta.');
+        return { receiptId:receipt?String(receipt.id):null,order, paid, balance: order.total - paid, entries, active: this.sessions(actor, 0, true) };
       })
       .immediate();
   }
@@ -283,6 +286,7 @@ export class CashRepository {
             a.reason,
           );
         }
+        if ('orderId' in a || a.type === 'void' || a.type === 'refund') captureReceipt(this.db,cmd.requestId);
         const summary = this.summary(s);
         if (a.type === 'close') {
           if (summary.pending)

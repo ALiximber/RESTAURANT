@@ -1,4 +1,30 @@
-# Informe de revisión · Entrega 3.3 · 0.3.0-alpha.3
+# Informe de revisión · Entrega 3.4 · 0.3.0
+
+La revisión partió del commit `791900a`. Antes de editar pasaron TypeScript, 63 pruebas de dominio/integración y 10 escenarios Electron. El diario utiliza centavos y compensaciones por turno. La auditoría identificó que una reversión total liberaba el bloqueo de edición de los artículos. La 3.4 protege los artículos de todo pedido que ya tenga un original emitido, incluso después de esa reversión.
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Transacción e idempotencia | Un fallo inducido al insertar el ticket revierte el cobro. Repetir la solicitud conserva un original. Se cubren abonos sin liquidación, dos procesos sobre un mismo saldo, pago mixto, redondeo, descuento total y cambio. |
+| Historia y correcciones | Cambiar comercio, precio o nombre del producto conserva el documento original. Una devolución crea su correctivo, mantiene el corte del turno cerrado y reduce el neto. Recuperar el saldo conserva el número de ventas. |
+| Consultas y autorización | Local, empleado, método, folio, estado, página y fecha del negocio. Una venta a las 03:00 UTC corresponde al día local anterior en Ciudad de México. Se verifica el acceso propio del cajero y el rechazo de consultas financieras a cocina y mesero. |
+| Cola | Solicitud repetida, impresión automática a 58 mm, reimpresión manual, auditoría por actor, error tras confirmar venta y recuperación desde SQLite de un envío interrumpido. Los resultados desconocidos requieren autorización explícita para repetir el trabajo. |
+| Migración | Una base creada con las siete migraciones de alpha.3 y un cobro anterior se abrió con el esquema 8. Se recuperaron el cobro y el comprobante, y el respaldo se abrió por separado con el esquema 7. |
+| Prueba integral offline | Restaurante, categoría y producto, usuario cajero y cambio de contraseña. Fondo $500.00, venta $350.00, recibido $400.00, cambio $50.00. Tras un fallo de impresión y un reinicio se recuperó el original y se solicitó una copia. Caja mostró un movimiento y un corte de $850.00 con diferencia $0.00. |
+| Pago mixto | El escenario de $150 en efectivo y $200 en tarjeta manual incluye terminación forzada después del abono, devolución posterior, nueva liquidación y comprobaciones del original y los documentos correctivos. |
+
+**Impresión comprobada en Windows.** Electron produjo PDF con páginas de 165.12 y 227.04 puntos, correspondientes a 58 y 80 mm con el redondeo de Chromium. Además se instaló temporalmente una cola de prueba con el controlador existente Microsoft Print To PDF y un puerto local dirigido a un archivo exclusivo de la prueba. La ruta real de reimpresión pasó por `webContents.print`, Windows aceptó el trabajo y el controlador produjo un PDF. Este controlador escogió Carta (612 × 792 puntos) para la salida de la cola. El ancho efectivo y el corte de papel en una térmica dependen del modelo y sus formularios instalados.
+
+Los intentos anteriores con el puerto interactivo `PORTPROMPT:` no produjeron un archivo verificable. El controlador con puerto local permitió comprobar la salida de Windows. No se envió el ticket a OneNote, Fax ni a impresoras de producción. La prueba de rollo físico USB/red y la instalación en un Windows limpio quedan pendientes. La sesión de revisión utilizó perfiles aislados y datos de prueba.
+
+**Reproducción.** `npm.cmd run check` ejecuta TypeScript, Vitest y Playwright. `npm.cmd run test:dev` comprueba ventana y HMR con cambios reales. En Windows, después de compilar, `scripts/test-print-windows.ps1` crea una cola transitoria con el controlador existente y la retira al finalizar. Acepta `-Executable` para verificar el binario empaquetado y `-FullSuite` para ejecutar todos los escenarios. Las capturas, la copia de Windows y los PDF de ambos anchos quedan en el directorio indicado por el script.
+
+**Resultado final.** TypeScript y compilación aprobados. Pasaron 68/68 pruebas de Vitest y 11/11 escenarios Electron. Los mismos 11/11 pasaron sobre el ejecutable x64 empaquetado, incluyendo el envío de la copia a la cola de Windows. Las cinco comprobaciones de desarrollo y HMR aprobaron. El instalador NSIS de revisión pesa 125348650 bytes, tiene SHA-256 `2B991B1CCD1C1EE29299815B8FB420B66DF8F9D186E989E2CD6D1CDE4CFB7FCF` y carece de firma Authenticode. Se extrajeron del instalador el ejecutable y `resources/app.asar` y sus hashes coincidieron con el paquete probado.
+
+Los registros de línea base, suite final, desarrollo, empaquetado y Playwright del ejecutable se encuentran respectivamente en `artifacts/receipt-baseline.log`, `receipt-check.log`, `receipt-dev.log`, `receipt-windows.log` y `receipt-packaged.log` dentro de `artifacts/`. La verificación del instalador está en `artifacts/receipt-installer.json`. Las capturas del flujo y archivos PDF del ejecutable están en `artifacts/print-check-c08700f3-2d8b-4feb-8c7a-78def6213d28/`. Tras la verificación adicional de permisos de impresión se repitieron las 13 pruebas de caja y el chequeo de tipos.
+
+**Archivos principales.** La migración 008, `receipt-capture.ts`, `sales.ts` y `print-queue.ts` están en `src/infrastructure/database/`. El adaptador nativo es `src/electron/printing.ts`. Los contratos y el formato están en `src/shared/receipts.ts` y `thermal.ts`. La confirmación, la configuración y el historial utilizan `checkout.tsx`, `receipts.tsx` y `sales.tsx` bajo `src/renderer/features/`. Las pruebas están en `tests/unit/cash.test.ts` y `tests/e2e/desktop.spec.ts`.
+
+## Informe histórico · Entrega 3.3 · 0.3.0-alpha.3
 
 La revisión partió de `e585f05`, descendiente directo de `edb6d60`. Ese commit añadía un archivo vacío y se conservó. Los perfiles, empleados, importes y referencias utilizados en las pruebas son de prueba.
 

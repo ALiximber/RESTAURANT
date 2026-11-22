@@ -1,3 +1,4 @@
+import {printHtml} from '../../src/shared/thermal';
 import { beforeEach, afterEach, it, expect } from 'vitest';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -40,7 +41,7 @@ function login(role: 'cashier' | 'owner'): Identity {
     },
     permissions:
       role === 'owner'
-        ? ['orders.work', 'cash.work', 'cash.supervise', 'orders.supervise']
+        ? ['restaurant.write','orders.work', 'cash.work', 'cash.supervise', 'orders.supervise']
         : ['orders.work', 'cash.work'],
     expiresAt: '',
   };
@@ -355,12 +356,240 @@ it('liquida un pedido con descuento total sin ingreso ni cambio ficticio y compr
   edit({ type: 'state', state: 'pending' });
   expect(order.total).toBe(0);
   send(payment(id, 0, 0));
+  const zero=service.sales.detail(service.sales.history({},owner)[0]!.id,owner);
+  expect(zero.body).toMatchObject({subtotal:10001,discount:10001,tax:0,total:0});
   expect(service.cash.checkout(order.id, owner)).toMatchObject({
     paid: 0,
     balance: 0,
     order: { state: 'paid' },
   });
   expect(desk(id).summary).toMatchObject({ expected: 999999999999, cash: 0 });
+});
+it('congela artículos, impuestos, datos del negocio y pagos mixtos al liquidar una sola vez', () => {
+  const id = open(),
+    partial = send(payment(id, 5000, 10000));
+  expect(service.cash.checkout(order.id, owner).receiptId).toBeNull();
+  expect(service.sales.dashboard(owner)).toMatchObject({ count: 0, net: 0, methods: { cash: 5000 } });
+  const cmd = {
+    requestId: randomUUID(),
+    action: {
+      type: 'card',
+      orderId: order.id,
+      sessionId: id,
+      version: order.version + 1,
+      amount: 6601,
+      reference: 'terminal',
+      externalConfirmed: true,
+    },
+  };
+  service.cash.execute(cmd, owner);
+  service.cash.execute(cmd, owner);
+  const rows = service.sales.history(
+    { kind: 'sale', folio: order.folio, employee: 'ow', method: 'card' },
+    owner,
+  );
+  expect(rows).toHaveLength(1);
+  const receiptId = rows[0]!.id;
+  const receipt = service.sales.detail(receiptId, owner);
+  expect(receipt.body).toMatchObject({
+    store: 'Restaurante',
+    subtotal: 10001,
+    tax: 1600,
+    total: 11601,
+    taxes: [{ rate: 1600, tax: 1600 }],
+    payments: [
+      { id: partial.requestId, received: 10000, amount: 5000, changeDue: 5000 },
+      { amount: 6601, method: 'card' },
+    ],
+  });
+  expect(printHtml(receipt, true, 58)).toContain('COPIA');
+  expect(printHtml(receipt, false, 80)).toContain('Tarjeta · registro manual');
+  db.exec("UPDATE restaurant SET name='Nuevo',tax_bps=0;UPDATE product SET price=0,name='Nuevo'");
+  expect(service.sales.detail(receiptId, owner).body).toEqual(receipt.body);
+  expect(service.sales.dashboard(owner)).toMatchObject({
+    gross: 11601,
+    net: 11601,
+    count: 1,
+    average: 11601,
+    methods: { cash: 5000, card: 6601 },
+  });
+  expect(service.sales.history({ page: 1 }, owner)).toEqual([]);
+  expect(service.sales.history({ method: 'transfer' }, owner)).toEqual([]);
+  expect(service.sales.history({}, cashier)).toEqual([]);
+  expect(() => service.sales.detail(receiptId, cashier)).toThrow();
+  const print = { id: randomUUID(), receiptId, copies: 1, copy: true, previous: null, last: null };
+  expect(() => service.printing.enqueue(print, cashier)).toThrow();
+  const manager: Identity = { ...cashier, user: { ...cashier.user, role: 'manager' }, permissions: ['cash.work', 'cash.supervise'] };
+  expect(service.sales.detail(receiptId, manager).id).toBe(receiptId);
+  expect(service.printing.enqueue(print, manager)).toBe(print.id);
+  expect(() => service.printing.config(manager)).toThrow();
+  for (const role of ['waiter', 'cook'] as const)
+    expect(() =>
+      service.sales.history(
+        {},
+        { ...cashier, user: { ...cashier.user, role }, permissions: ['workspace.read'] },
+      ),
+    ).toThrow();
+  expect(() => db.exec('DELETE FROM receipt')).toThrow('immutable');
+});
+it('revierte el cobro si falla el guardado del ticket', () => {
+  const session = open();
+  db.exec(
+    "CREATE TRIGGER fail_receipt BEFORE INSERT ON receipt BEGIN SELECT RAISE(ABORT,'receipt failure'); END",
+  );
+  expect(() => send(payment(session, order.total))).toThrow('receipt failure');
+  expect(service.cash.checkout(order.id, owner)).toMatchObject({
+    balance: order.total,
+    entries: [],
+    receiptId: null,
+  });
+});
+it('vincula correctivos y nuevas liquidaciones sin duplicar venta ni cambiar el corte', () => {
+  const first = open(),
+    pay = send(payment(first, order.total)),
+    original = service.sales.history({}, owner)[0]!;
+  send({ type: 'close', sessionId: first, counted: 21601, version: 2 });
+  const next = open(20000);
+  send({
+    type: 'refund',
+    sessionId: next,
+    original: pay.requestId,
+    reason: 'Devuelto en efectivo',
+    confirmed: true,
+    version: 1,
+  });
+  expect(service.sales.history({ kind: 'affected' }, owner)).toMatchObject([{ id: original.id }]);
+  expect(service.sales.history({ kind: 'refund' }, owner)).toMatchObject([
+    { original: original.id, amount: -order.total },
+  ]);
+  expect(service.sales.dashboard(owner)).toMatchObject({ gross: 11601, refund: 11601, net: 0, count: 1 });
+  expect(() =>
+    service.orders.execute(
+      {
+        requestId: randomUUID(),
+        id: order.id,
+        version: service.orders.read(order.id, owner).version,
+        action: { type: 'state', state: 'open' },
+      },
+      owner,
+    ),
+  ).toThrow('artículos originales');
+  send(payment(next, order.total));
+  expect(service.sales.history({}, owner).map((s) => s.kind)).toEqual(['settlement', 'refund', 'sale']);
+  expect(service.sales.dashboard(owner)).toMatchObject({
+    gross: 11601,
+    restored: 11601,
+    net: 11601,
+    count: 1,
+  });
+  expect(desk(first).closure?.summary.expected).toBe(21601);
+});
+it('cola durable con recuperación de envío incierto, reintento explícito y auditoría', () => {
+  const config = service.printing.config(owner).settings;
+  expect(() => service.printing.config(cashier)).toThrow();
+  expect(() =>
+    service.printing.save({ ...config, logo: 'data:text/html;base64,WA==' }, owner, [], (b) => b),
+  ).toThrow();
+  service.printing.save({ ...config, automatic: true, paper: 58 }, owner, [], (b) => b);
+  const session = open(10000, cashier);
+  send(payment(session, order.total), cashier);
+  const receiptId = service.sales.history({}, cashier)[0]!.id,
+    first = service.printing.claim()!;
+  expect(first).toMatchObject({ receiptId, paper: 58, attempt: 1, copy: 0 });
+  expect(service.printing.pending()).toBe(false);
+  db.close();
+  db = openDatabase(path, migrations);
+  service = new FoundationService(db, path, 'test');
+  service.printing.recover();
+  expect(service.sales.detail(receiptId, cashier).jobs[0]?.status).toBe('unknown');
+  const cmd = { id: randomUUID(), receiptId, last: first.id, previous: null, copies: 1, copy: true };
+  expect(() => service.printing.enqueue(cmd, cashier)).toThrow('Confirma');
+  const retry = { ...cmd, previous: first.id };
+  expect(service.printing.enqueue(retry, cashier)).toBe(retry.id);
+  expect(service.printing.enqueue(retry, cashier)).toBe(retry.id);
+  expect(() => service.printing.enqueue({ ...retry, id: randomUUID() }, cashier)).toThrow();
+  const second = service.printing.claim()!;
+  expect(second).toMatchObject({ attempt: 2, copy: 1 });
+  service.printing.finish(second.id, { status: 'error', error: 'Sin impresora' });
+  expect(service.sales.detail(receiptId, cashier).jobs[0]?.error).toBe('Sin impresora');
+  expect(
+    db
+      .prepare("SELECT count(*) n FROM audit_log WHERE action='receipt.reprint' AND actor_id=?")
+      .get(cashier.user.id)?.n,
+  ).toBe(1);
+  expect(desk(session).entries).toHaveLength(1);
+  expect(service.sales.dashboard(cashier).net).toBe(order.total);
+});
+it('migra un cobro real de esquema 7, conserva la copia recuperable y reconoce el día local', async () => {
+  const oldPath = join(directory, 'alpha3.sqlite');
+  const old = openDatabase(oldPath, migrations.slice(0, 7)),
+    entry = randomUUID(),
+    session = randomUUID(),
+    issued = '2026-11-21T03:00:00.000Z';
+  try {
+    old
+      .prepare(
+        "INSERT INTO app_user(id,username,display_name,password_hash,role_id,created_at,updated_at) VALUES(?,'owner','owner','fixture','owner',?,?)",
+      )
+      .run(owner.user.id, issued, issued);
+    const previous = new FoundationService(old, oldPath, '0.3.0-alpha.3');
+    previous.saveRestaurant(
+      { name: 'Restaurante', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 },
+      owner.user.id,
+    );
+    old.prepare("UPDATE sync_outbox SET created_at='2026-11-19T11:00:00.000Z'").run();
+    old
+      .prepare(
+        "INSERT INTO local_order(id,employee_id,employee,created,updated,version,state,note,lines,rate,included,discount_bps,subtotal,discount,tax,total) VALUES(?,?,'owner',?,?,2,'pending','',?,1600,0,0,10001,0,1600,11601)",
+      )
+      .run(order.id, owner.user.id, issued, issued, JSON.stringify(order.lines));
+    old
+      .prepare(
+        'INSERT INTO cash_session(id,terminal_id,employee_id,employee_name,opened,opening) VALUES(?,?,?,?,?,?)',
+      )
+      .run(session, terminal, owner.user.id, 'owner', issued, 50000);
+    old.prepare('INSERT INTO cash_request VALUES(?,?,?,?)').run(entry, owner.user.id, 'v7', session);
+    old
+      .prepare(
+        "INSERT INTO cash_entry(id,session_id,order_id,kind,bucket,amount,received,change_due,reference,reason,actor,actor_name,created) VALUES(?,?,?,'payment','cash',11601,12000,399,'','',?,'owner',?)",
+      )
+      .run(entry, session, order.id, owner.user.id, issued);
+    old.prepare("UPDATE local_order SET state='paid',cash_session_id=? WHERE id=?").run(session, order.id);
+  } finally {
+    old.close();
+  }
+  const updated = await openAppDatabase(oldPath, migrations, directory, '0.3.0');
+  try {
+    const api = new FoundationService(updated, oldPath, '0.3.0');
+    const [r] = api.sales.history({ from: '2026-11-20', to: '2026-11-20' }, owner);
+    expect(api.sales.detail(r!.id, owner).body).toMatchObject({
+      legacy: true,
+      store: 'Restaurante',
+      itemsKnown: true,
+      total: 11601,
+      payments: [{ id: entry, changeDue: 399 }],
+    });
+    expect(api.sales.history({ from: '2026-11-21' }, owner)).toEqual([]);
+    expect(api.sales.dashboard(owner, new Date(issued))).toMatchObject({
+      day: '2026-11-20',
+      count: 1,
+      gross: 11601,
+    });
+    expect(updated.pragma('foreign_key_check')).toEqual([]);
+    expect(updated.prepare('SELECT count(*) n FROM cash_entry').get()?.n).toBe(1);
+  } finally {
+    updated.close();
+  }
+  const backupDir = join(directory, 'backups', 'updates'),
+    backup = openDatabase(
+      join(backupDir, readdirSync(backupDir).find((n) => n.endsWith('.sqlite'))!),
+      migrations.slice(0, 7),
+    );
+  try {
+    expect(backup.prepare('SELECT id FROM cash_entry').get()?.id).toBe(entry);
+  } finally {
+    backup.close();
+  }
 });
 it('restaura el respaldo de esquema 6 tras migrar conservando folio y solicitudes', async () => {
   const oldPath = join(directory, 'previous.sqlite'),

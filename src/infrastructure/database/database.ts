@@ -1,3 +1,4 @@
+import { migrateReceipts } from './receipt-capture';
 import { Connection } from './connection';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -11,7 +12,8 @@ export function loadMigrations(directory: string): Migration[] {
     { version: 4, name: 'recovery_audit', sql: readFileSync(join(directory, '004_recovery_audit.sql'), 'utf8') },
     { version: 5, name: 'catalog', sql: readFileSync(join(directory, '005_catalog.sql'), 'utf8') },
     { version: 6, name: 'orders', sql: readFileSync(join(directory, '006_orders.sql'), 'utf8') },
-    { version: 7, name: 'cash', sql: readFileSync(join(directory, '007_cash.sql'), 'utf8') }];
+    { version: 7, name: 'cash', sql: readFileSync(join(directory, '007_cash.sql'), 'utf8') },
+    { version: 8, name:'receipts', sql: readFileSync(join(directory,'008_receipts.sql'),'utf8') }];
 }
 
 export function migrate(db: Connection, migrations: Migration[]): void {
@@ -32,6 +34,7 @@ export function migrate(db: Connection, migrations: Migration[]): void {
         continue;
       }
       db.exec(migration.sql);
+      if (migration.name === 'receipts' && migration.version === 8) migrateReceipts(db);
       db.prepare('INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)')
         .run(migration.version, migration.name, checksum, new Date().toISOString());
     }

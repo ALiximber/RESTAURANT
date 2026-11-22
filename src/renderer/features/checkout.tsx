@@ -10,14 +10,16 @@ import { Notification } from '../components/ui/notification';
 import { desktop, unwrap } from '../lib/api';
 import { currency, decimal, folio, message, preview, useCashMutation, EntryList } from './cash-common';
 import './cash.css';
+import {ReceiptPanel} from './receipts';
 
 export function CheckoutDialog({
   id,
   close,
-  onOrder,
+  onOrder,newSale,
 }: {
   id: string;
   close: () => void;
+  newSale:()=>void;
   onOrder: (o: Order) => void;
 }) {
   const [view, setView] = useState<Checkout | null>(null),
@@ -120,9 +122,7 @@ export function CheckoutDialog({
               )}
             </section>
             {view.order.state === 'paid' ? (
-              <p role="status">
-                <strong>Pedido pagado</strong>
-              </p>
+              <section><h3>Venta registrada correctamente</h3><strong>Pedido pagado</strong>{view.receiptId&&<ReceiptPanel id={view.receiptId}/>}<Button onClick={newSale}>Nueva venta</Button></section>
             ) : (
               view.order.state === 'pending' &&
               (!eligible.length ? (

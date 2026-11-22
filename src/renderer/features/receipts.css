@@ -1,0 +1,83 @@
+.receipt-settings,
+.receipt-view,
+.print-actions,
+.sales-filters,
+.sales-metrics {
+  display: grid;
+  gap: 12px;
+}
+.receipt-settings,
+.sales-panel {
+  padding: 22px;
+  margin-top: 18px;
+}
+.receipt-settings {
+  max-width: 760px;
+}
+.receipt-settings > button {
+  justify-self: start;
+}
+.receipt-view,
+.print-actions {
+  min-width: 0;
+}
+.thermal-paper {
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 12px auto;
+  padding: 3mm;
+  background: white;
+  color: #161616;
+  border: 1px solid #bbb;
+  font: 10pt monospace;
+  overflow-wrap: anywhere;
+}
+.thermal-paper h3 {
+  text-align: center;
+}
+.thermal-paper pre {
+  font: inherit;
+  white-space: pre-wrap;
+  margin: 0;
+}
+.thermal-paper img {
+  max-width: 70%;
+  max-height: 24mm;
+  display: block;
+  margin: auto;
+}
+.sales-filters,
+.sales-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+.sales-metrics article {
+  padding: 16px;
+}
+.sales-metrics strong,
+.sales-metrics small {
+  display: block;
+}
+.sales-metrics strong {
+  font-size: 1.4rem;
+}
+.sale-list {
+  list-style: none;
+  padding: 0;
+}
+.sale-list li {
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0;
+}
+.sale-list button {
+  width: 100%;
+  text-align: left;
+}
+.receipt-settings summary,
+.receipt-view summary {
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+.print-actions ul {
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}

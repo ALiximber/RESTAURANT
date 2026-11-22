@@ -111,6 +111,7 @@ export interface Desk {
   closure: CloseRecord | null;
 }
 export interface Checkout {
+  receiptId:string|null;
   order: Order;
   paid: number;
   balance: number;

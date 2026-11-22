@@ -445,7 +445,7 @@ export function Pos({ identity }: { identity: Identity }) {
           <small role="status">{notice}</small>
         </aside>
       </div>
-      {checkoutOpen&&order&&<CheckoutDialog id={order.id} close={()=>setCheckoutOpen(false)} onOrder={setOrder}/>}
+      {checkoutOpen&&order&&<CheckoutDialog id={order.id} close={()=>setCheckoutOpen(false)} onOrder={setOrder} newSale={()=>{setCheckoutOpen(false);draftId.current=crypto.randomUUID();setOrder(null);setNotice('');setError('');retry.current=null;}}/>}
       <Dialog
         open={!!selected}
         title={selected?.name ?? 'Opciones'}

@@ -1,6 +1,13 @@
 ﻿# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de revisión **0.3.0-alpha.3** permite cobrar pedidos y cerrar la caja en este equipo, incluso sin internet.
+Aplicación local para restaurantes de México. La versión de revisión **0.3.0** permite completar ventas sin internet, recuperar comprobantes, reimprimirlos y cerrar caja.
+
+## Entrega 3.4 · tickets, ventas y panel del día
+
+1. El propietario configura los datos comerciales y el pie de ticket en **Establecimiento**. En **Tickets e impresión**, puede cargar un PNG de hasta 512 × 512 y 256 KiB, detectar impresoras instaladas, elegir el controlador y el ancho, guardar las preferencias y enviar una prueba. Selecciona también el rollo correcto en las preferencias del controlador de Windows.
+2. El último pago guarda el comprobante original. La confirmación muestra folio, total, efectivo y cambio. **Consultar comprobante** abre la vista de papel. **Imprimir ticket** solicita de una a tres copias. Se puede activar el envío automático y seguir con **Nueva venta**.
+3. En **Historial de ventas** busca el folio o filtra por fechas, empleado, método y tipo de operación. Desde el detalle puedes consultar envíos, errores y reimprimir. Un envío interrumpido exige confirmar el reintento. Una impresora desconectada permite seguir cobrando y consultar el ticket más tarde.
+4. **Inicio** muestra las ventas del día local del establecimiento. Los cajeros consultan sus propias ventas. Gerencia y propietario supervisan todas las cajas. Las devoluciones y anulaciones tienen comprobantes vinculados y conservan el folio y los importes históricos.
 
 ## Entrega 3.3 · cobrar y cerrar un turno
 
@@ -33,10 +40,10 @@ La primera apertura de una base anterior crea un respaldo verificado antes de ap
 ## Qué funciona
 
 - Electron + React/TypeScript, temas claro/oscuro, identidad verde, navegación lateral y tarjetas conservadas.
-- Sistema de diseño: tokens de contraste, formularios, tablas, botones, diálogos, notificaciones y controles táctiles reutilizables. Banner compacto cuando existe configuración real.
+- Sistema de diseño: tokens de contraste, formularios, tablas, botones, diálogos, notificaciones y controles táctiles reutilizables. Panel del día para el personal de caja del establecimiento configurado.
 - Alta local del propietario, acceso por contraseña, sesiones revocables, bloqueo de intentos, roles y permisos comprobados en backend.
 - Gestión de usuarios, contraseñas temporales con cambio obligatorio y auditoría con actor.
-- Configuración persistente de establecimiento, horarios, formato de fecha, impuesto y pie del ticket. El POS utiliza la configuración de impuestos al abrir pedidos. La impresión está prevista para una entrega posterior.
+- Configuración persistente de establecimiento, horarios, formato de fecha, impuesto y pie del ticket. El POS utiliza la configuración de impuestos al abrir pedidos. Cada ticket guarda los datos comerciales de la venta.
 - SQLite con WAL, migraciones verificadas, concurrencia optimista y auditoría/outbox transaccionales. Conserva la base de 0.1.0.
 - Desarrollo con HMR y reinicio controlado de main/preload sin instalar ejecutables.
 - Actualizador NSIS con descarga manual, progreso, manifiesto firmado, respaldo y reinicio autorizado. **Deshabilitado en el paquete normal hasta configurar distribución y firma comercial.** Prueba real entre dos versiones locales realizada.
@@ -59,7 +66,7 @@ npm.cmd run dist:win
 npm.cmd run test:packaged
 ```
 
-Instalador de revisión 3.3 en `artifacts/cash-33-windows/MesaCloud-Local-0.3.0-alpha.3-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
+Instalador de revisión 3.4 en `artifacts/receipt-34-windows/MesaCloud-Local-0.3.0-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
 
 ## Datos y acceso
 
@@ -81,6 +88,6 @@ El renderer no hace peticiones remotas ni abre puertos. Vite escucha en loopback
 - [Instalación](docs/INSTALLATION.md) y [seguridad](docs/SECURITY.md)
 - [Plan por fases](ROADMAP.md) y [cambios](CHANGELOG.md)
 
-KDS, inventario, impresión, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
+KDS, inventario, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
 
 Código privado, sin licencia de redistribución. Revisar licencias y requisitos de distribución antes de comercializar.

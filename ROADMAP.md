@@ -24,18 +24,18 @@ Cada fase debe cerrar sus verificaciones antes de iniciar la siguiente. No se co
 - [x] Arquitectura de actualizaciones y prueba real NSIS local con reinicio autorizado, respaldo y conservación de datos.
 - [ ] Configuración comercial de distribución, certificados y pruebas en Windows limpio.
 - [x] Corrección 0.2.1 de límites por fallos y revocación de accesos pendientes. Recuperación del propietario con clave offline rotatoria, migración 004 y auditoría histórica paginada.
-- [ ] Cierre de Fase 2 sujeto a la prueba del instalador de distribución en un Windows limpio. Logo, impresión y firma comercial quedan para entregas posteriores.
+- [ ] Cierre de Fase 2 sujeto a la prueba del instalador de distribución en un Windows limpio. La firma comercial continúa pendiente.
 
 ## Fase 3 — punto de venta
 
 - 3.1 · Catálogo local implementado para revisión. Migración 005, categorías, productos, imágenes locales, variantes, complementos y permisos.
 - 3.2 · POS offline y pedidos persistentes implementados para revisión en 0.3.0-alpha.2. Incluye recuperación, permisos, historial, auditoría y cálculo de descuentos e impuestos por línea.
 - 3.3 · Cobros y caja disponibles para revisión en 0.3.0-alpha.3. Aperturas, pagos parciales y mixtos, saldo persistente, arqueos, ajustes y correcciones históricas.
-- 3.4 · Tickets e integración financiera, pendientes.
+- 3.4 · Flujo local de la Fase 3 integrado en 0.3.0 para revisión. Incluye comprobantes originales y correctivos, cola de impresión Windows, historial comercial y panel diario. Pendientes comerciales: pruebas en impresoras térmicas USB y de red, instalación en Windows limpio y firma.
 
 Categorías, productos, variantes, pedidos con snapshots históricos, cantidades, descuentos autorizados, pagos parciales/divididos idempotentes y tickets de 58/80 mm por impresión Windows. Terminal externa solo registra un pago ya efectuado; nunca declara autorización bancaria.
 
-El esquema 7 protege las escrituras de caja, las sesiones abiertas y los pedidos abiertos o pendientes con OperationGate. Nunca reiniciar con operaciones activas sin autorización; no quitar la protección del esquema desconocido.
+El esquema 8 conserva la protección de las escrituras de caja, las sesiones abiertas y los pedidos abiertos o pendientes con OperationGate. Nunca reiniciar con operaciones activas sin autorización; no quitar la protección del esquema desconocido.
 
 ## Fase 4 — restaurante
 
