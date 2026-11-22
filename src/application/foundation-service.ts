@@ -1,3 +1,4 @@
+import { Preparation } from '../infrastructure/database/preparation';
 import { Floor } from '../infrastructure/database/floor';
 import { Sales } from '../infrastructure/database/sales';
 import { PrintQueue } from '../infrastructure/database/print-queue';
@@ -9,6 +10,7 @@ import { restaurantInputSchema, type SystemStatus, type Restaurant } from '../sh
 import { RestaurantRepository } from '../infrastructure/database/restaurant-repository';
 
 export class FoundationService {
+  readonly preparation:Preparation;
   readonly floor:Floor;
   readonly sales:Sales;
   readonly printing:PrintQueue;
@@ -20,6 +22,7 @@ export class FoundationService {
     this.sales=new Sales(db);
     this.printing=new PrintQueue(db,this.sales);
     this.orders = new Orders(db);
+    this.preparation = new Preparation(db,this.orders);
     this.floor = new Floor(db,this.orders);
     this.cash = new CashRepository(db,this.orders);
     this.catalog = new CatalogRepository(db);

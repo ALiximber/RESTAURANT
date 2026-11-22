@@ -556,10 +556,7 @@ test('cajero offline conserva un solo cobro, ticket térmico y corte de $850 al 
   }
 });
 
-test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tras reiniciar', async ({}, info) => {
-  test.setTimeout(100000);
-  let page = await launch();
-  await page.context().setOffline(true);
+async function seedDiningRoom(page:Page){
   const seeded = await page.evaluate(async () => {
     const api = window.mesaCloud!,
       cat = crypto.randomUUID();
@@ -597,6 +594,13 @@ test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tr
     ].map((r) => r.ok);
   });
   expect(seeded).toEqual([true, true, true, true]);
+}
+
+test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tras reiniciar', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
   const click = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
   let tableName = 'T-01';
   const card = () => page.locator('.floor-card').filter({ hasText: tableName });
@@ -692,6 +696,117 @@ test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tr
   expect(denied).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 });
 
+test('envía dos comandas de mesa offline y recupera preparación y cobro tras cierre forzado', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const orderId = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      areaId = crypto.randomUUID(),
+      id = crypto.randomUUID(),
+      plan = await api.floorPlan();
+    if (!plan.ok) throw Error(plan.error.message);
+    const waiterId = plan.data.waiters.find((w) => w.name === 'Luz Sala')!.id;
+    const actions = [
+      { type: 'area', id: areaId, name: 'Patio', description: '', position: 1, active: true, version: 0 },
+      {
+        type: 'table',
+        id,
+        name: 'Sol',
+        capacity: 4,
+        position: 0,
+        active: true,
+        outOfService: false,
+        version: 0,
+        areaId,
+      },
+      { type: 'open', id, version: 1, guests: 2, waiterId, folio: null },
+    ] as const;
+    for (const action of actions) {
+      const r = await api.floorWrite({ requestId: crypto.randomUUID(), action });
+      if (!r.ok) throw Error(r.error.message);
+    }
+    const r = await api.floorPlan();
+    if (!r.ok) throw Error(r.error.message);
+    return r.data.tables[0]!.orderId!;
+  });
+  const recover = async () => {
+    await click('Mesas');
+    await page.locator('.floor-card').filter({ hasText: 'Sol' }).click();
+    await click('Abrir pedido en POS');
+  };
+  const add = () => page.getByRole('button', { name: /Café de olla.*Agregar/ }).click();
+  await click('Caja');
+  await click('Abrir caja');
+  await page.getByLabel('Fondo inicial (MXN)').fill('100');
+  await click('Confirmar apertura');
+  await expect(page.getByRole('heading', { name: 'Caja principal · Abierta' })).toBeVisible();
+  await recover();
+  await add();
+  await click('Editar');
+  await page.getByLabel('Observaciones', { exact: true }).fill('Sin azúcar');
+  await click('Guardar cambios');
+  await page.getByRole('button', { name: 'Enviar comanda' }).dblclick();
+  await expect(page.getByText('Comanda registrada.', { exact: true })).toBeVisible();
+  await expect(page.locator('.prep-card')).toHaveCount(1);
+  await click('Comandas');
+  await click('Iniciar preparación');
+  await page.getByLabel('Operación para Café de olla').selectOption('amend');
+  await page.getByLabel('Motivo', { exact: true }).fill('Indicaciones del cliente');
+  await page.getByLabel('Nueva instrucción', { exact: true }).fill('Sin azúcar, bien caliente');
+  await click('Confirmar operación');
+  await expect(page.getByText('Instrucción original: Sin azúcar', { exact: true })).toBeVisible();
+  await click('Historial de cambios');
+  await expect(page.locator('.prep-item ol')).toContainText('Indicaciones del cliente');
+  await click('Historial de cambios');
+  await click('Marcar listo');
+  await expect(page.locator('.prep-state')).toHaveText('Listo');
+  await checkAccessibility(page);
+  await page.screenshot({ path: info.outputPath('comandas-operacion.png'), fullPage: true });
+  await recover();
+  await add();
+  await click('Enviar comanda');
+  await expect(page.locator('.prep-card')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Enviar comanda' })).toBeDisabled();
+  const persisted = () =>
+    page.evaluate(async (id) => {
+      const r = await window.mesaCloud!.prepPage({ orderId: id, page: 0, active: false });
+      if (!r.ok) throw Error(r.error.message);
+      return r.data;
+    }, orderId);
+  const before = await persisted();
+  expect(before.batches.map((b) => b.lines.map((l) => [l.quantity, l.state, l.note]))).toEqual([
+    [[1, 'waiting', '']],
+    [[1, 'ready', 'Sin azúcar, bien caliente']],
+  ]);
+  const proc = application!.process(),
+    exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()));
+  if (process.platform === 'win32')
+    execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGKILL');
+  await exited;
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await recover();
+  expect(await persisted()).toEqual(before);
+  await expect(page.locator('.prep-card')).toHaveCount(2);
+  await click('Marcar entregado');
+  await expect(page.locator('.prep-state').last()).toHaveText('Entregado');
+  await page.screenshot({ path: info.outputPath('comandas-pos.png'), fullPage: true });
+  await click('Preparar para cobro');
+  await click('Confirmar');
+  await click('Cobrar pedido');
+  await expect(page.locator('.cash-totals dd').last()).toHaveText('$90.00');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('100');
+  await click('Confirmar pago');
+  await expect(page.locator('.cash-totals dd').last()).toHaveText('$0.00');
+  const after = await persisted();
+  expect(after.batches.map((b) => b.id)).toEqual(before.batches.map((b) => b.id));
+  expect(after.batches.every((b) => b.closed)).toBe(true);
+});
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -721,7 +836,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

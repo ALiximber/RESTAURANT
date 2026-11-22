@@ -26,7 +26,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     let db = open();
     let service = new FoundationService(db, 'test', '0.1.0');
     const before = service.getStatus();
-    expect(before).toMatchObject({ restaurant: null, schemaVersion: 9, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
+    expect(before).toMatchObject({ restaurant: null, schemaVersion: 10, integrity: 'ok', journalMode: 'wal', networkEnabled: false });
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('synchronous', { simple: true })).toBe(2);
     const saved = service.saveRestaurant(valid, 'test-actor');
@@ -34,7 +34,7 @@ describe('migraciones y persistencia real de SQLite', () => {
     db = open(); service = new FoundationService(db, 'test', '0.1.0');
     expect(service.getStatus().installationId).toBe(before.installationId);
     expect(service.getStatus().restaurant).toEqual(saved);
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(9);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(10);
   });
 
   it('guarda configuración, auditoría y evento en la misma transacción', () => {
@@ -186,9 +186,9 @@ describe('migraciones y persistencia real de SQLite', () => {
 
   it('revierte una migración inválida completa', () => {
     const db = open();
-    expect(() => migrate(db, [...migrations, { version: 7, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
+    expect(() => migrate(db, [...migrations, { version: migrations.length+1, name: 'invalid', sql: 'CREATE TABLE should_rollback(id TEXT); INVALID SQL;' }])).toThrow();
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='should_rollback'").get()).toBeUndefined();
-    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(9);
+    expect(db.prepare('SELECT * FROM schema_migrations').all()).toHaveLength(10);
   });
 
   it('no reemplaza un archivo corrupto con una base vacía', () => {

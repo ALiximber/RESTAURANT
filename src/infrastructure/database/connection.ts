@@ -21,12 +21,13 @@ export class Connection {
     if (options?.simple) return rows[0] ? Object.values(rows[0])[0] : undefined;
     return rows;
   }
-  transaction<T>(operation: () => T): { immediate: () => T } {
-    return { immediate: () => {
-      this.raw.exec('BEGIN IMMEDIATE');
+  transaction<T>(operation: () => T) {
+    const run = (begin: 'BEGIN' | 'BEGIN IMMEDIATE') => {
+      this.raw.exec(begin);
       try { const result = operation(); this.raw.exec('COMMIT'); return result; }
       catch (error) { this.raw.exec('ROLLBACK'); throw error; }
-    } };
+    };
+    return { immediate: () => run('BEGIN IMMEDIATE'), deferred: () => run('BEGIN') };
   }
   close(): void { this.raw.close(); }
   async backupTo(path: string): Promise<void> { await backup(this.raw, path); }

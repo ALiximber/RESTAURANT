@@ -47,8 +47,12 @@ import type { CatalogFilter, CatalogPage, Product, Category } from './catalog';
 import type { Order, Command, OrderSummary,HistoryFilter } from './orders';
 import type { Desk,DeskQuery,Checkout,CashCommand } from './cash';
 import type {SalesQuery,SaleRow,ReceiptDetail,Dashboard,PrintJob,PrintSettings,JobInput} from './receipts';
+import type {PrepAction, PrepPage, PrepEvent, PrepQuery} from './preparation';
 import type {FloorPlan,FloorCommand} from './floor';
 export interface DesktopApi {
+ prepPage(input:PrepQuery):Promise<Result<PrepPage>>;
+ prepEvents(input:{lineId:string;page:number}):Promise<Result<PrepEvent[]>>;
+ prepWrite(input:{requestId:string;action:PrepAction}):Promise<Result<void>>;
  floorPlan():Promise<Result<FloorPlan>>;
  floorWrite(input:FloorCommand):Promise<Result<void>>;
  salesHistory(input:SalesQuery):Promise<Result<SaleRow[]>>;
@@ -85,4 +89,4 @@ export interface DesktopApi {
   installUpdate(input: { version: string; approved: true }): Promise<Result<UpdateState>>;
   setUpdateChannel(input: UpdateChannel): Promise<Result<UpdateState>>;
 }
-export const IPC = { floorPlan:'floor:plan',floorWrite:'floor:write', salesHistory:'receipts:salesHistory',receipt:'receipts:receipt',dashboard:'receipts:dashboard',printConfig:'receipts:printConfig',savePrintConfig:'receipts:savePrintConfig',printReceipt:'receipts:printReceipt', cashDesk:'cash:desk',checkout:'cash:checkout',cashWrite:'cash:write',posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;
+export const IPC = { prepPage:'prep:page',prepEvents:'prep:events',prepWrite:'prep:write', floorPlan:'floor:plan',floorWrite:'floor:write', salesHistory:'receipts:salesHistory',receipt:'receipts:receipt',dashboard:'receipts:dashboard',printConfig:'receipts:printConfig',savePrintConfig:'receipts:savePrintConfig',printReceipt:'receipts:printReceipt', cashDesk:'cash:desk',checkout:'cash:checkout',cashWrite:'cash:write',posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;

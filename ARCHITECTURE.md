@@ -1,5 +1,15 @@
 ﻿# Arquitectura
 
+## Comandas y seguimiento en el esquema 10
+
+La migración 010 añade `prep_batch` (pedido, secuencia, versión de envío, ubicación y responsable), `prep_line` (identificador de línea del pedido, cantidad, instantánea del producto y estado vigente), `prep_event` (historial por línea) y `prep_request` (solicitudes confirmadas). El respaldo verificado precede al cambio de esquema. Los pedidos existentes se conservan y siguen disponibles para enviar. La aplicación empieza a registrar la preparación a partir del primer envío explícito.
+
+`Preparation` recibe una identidad local y valida el alcance de la consulta o escritura. Para meseros prevalece la asignación de la ocupación y en mostrador se usa el autor del pedido. La consulta de cocina omite precios y datos de cobro. El IPC de escritura participa en OperationGate. Una actualización espera a que terminen las comandas activas.
+
+El envío lee la versión del pedido y resta, por línea, las unidades enviadas que siguen en la cuenta. El lote, la instantánea de cada línea, los eventos, la auditoría y la clave de reintento se confirman en una transacción SQLite inmediata. El reintento verifica usuario y contenido. Cada transición exige la versión de la línea. Las instantáneas y los eventos históricos están protegidos mediante claves foráneas y disparadores.
+
+El ajuste explícito de una cancelación descuenta exactamente las unidades del lote y recalcula el pedido mediante la misma rutina de importes del POS. Una cancelación exclusivamente operativa sigue contando como enviada. El estado de pago y el de preparación pueden avanzar independientemente. Para cancelar un pedido con preparación activa, supervisión debe resolver sus líneas primero.
+
 ## Áreas, mesas y servicio en el esquema 9
 
 La migración 009 añade áreas, mesas, ocupaciones, traslados, permisos y claves de idempotencia. La apertura desde el esquema 8 utiliza el respaldo verificado previo a migraciones. Los pedidos anteriores siguen siendo de mostrador y las tablas financieras conservan sus definiciones.

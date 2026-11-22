@@ -1,6 +1,16 @@
 ﻿# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.1** incorpora el servicio por mesa. Mostrador y mesas comparten catálogo, pedidos, cobros, tickets y caja.
+Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.2** conecta el POS de mostrador y el servicio por mesa con la preparación en este equipo.
+
+## Entrega 4.2 · comandas
+
+1. Abre el pedido y agrega los artículos. En **Editar** puedes indicar la cantidad y las instrucciones antes del envío. El POS guarda cada cambio en SQLite.
+2. En **Comandas del pedido**, revisa las cantidades pendientes y pulsa **Enviar comanda**. El aviso confirma el registro. Si agregas productos o aumentas una cantidad, el siguiente envío incluye solo las unidades nuevas. Para dar instrucciones diferentes a las unidades nuevas, agrega otra línea del producto.
+3. En **Comandas**, cocina puede iniciar la preparación y marcar una línea lista. El mesero asignado puede marcarla entregada. Los filtros muestran las comandas activas o el historial. En un traslado se muestran la mesa de origen y la ubicación actual.
+4. Usa **Modificar artículo** para solicitar un cambio con motivo. Propietario y gerente pueden corregir una instrucción antes de que el artículo esté listo, cancelar su preparación o rechazar la solicitud. Una solicitud pendiente detiene el avance de esa línea. **Historial de cambios** conserva autor, fecha y correcciones.
+5. Cancelar la preparación conserva por defecto el importe de la cuenta. La opción **Descontar estas unidades** exige autorización, pedido abierto y ausencia de movimientos de cobro. Las líneas entregadas y canceladas quedan cerradas.
+
+El cocinero trabaja con cantidades, productos e instrucciones. El cajero utiliza el detalle comercial y los cobros habituales. La vista operativa se actualiza cada cinco segundos mientras está abierta. El paquete Windows de revisión se genera en `artifacts/prep-42-windows/`. Los resultados de verificación están en [TESTING.md](TESTING.md).
 
 ## Entrega 4.1 · servicio por mesa
 
@@ -10,7 +20,7 @@ Aplicación local para restaurantes de México. La versión de revisión **0.4.0
 4. **Confirmar solicitud de cuenta** marca la mesa para atención. Para cobrar, prepara el pedido en el POS y usa la caja habitual. Un abono conserva la ocupación. El pago final o la cancelación autorizada libera la mesa.
 5. El propietario y el gerente pueden reasignar al mesero y trasladar el servicio abierto a una mesa libre con capacidad suficiente, antes de solicitar la cuenta o registrar pagos. El traslado conserva los artículos, el folio y la hora de apertura.
 
-El paquete e instalador de revisión se encuentran en `artifacts/floor-41-windows/`. Los resultados están en [TESTING.md](TESTING.md).
+El paquete histórico de la 4.1 y su instalador se encuentran en `artifacts/floor-41-windows/`. Los resultados están en [TESTING.md](TESTING.md).
 
 ## Entrega 3.4 · tickets, ventas y panel del día
 

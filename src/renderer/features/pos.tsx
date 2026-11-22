@@ -25,8 +25,11 @@ const folio = (n: number) => 'P-' + String(n).padStart(6, '0');
 const msg = (error: unknown) => (error instanceof Error ? error.message : 'Error de operación.');
 type Popup = 'history' | 'line' | 'note' | 'discount' | 'cancelled' | 'pending' | 'remove' | null;
 
+import {PrepPanel} from './preparation';
+
 export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder:Order|null }) {
   const [checkoutOpen,setCheckoutOpen]=useState(false);
+  const [sendTarget,setSendTarget]=useState<HTMLDivElement|null>(null);
   const supervisor = identity.permissions.includes('orders.supervise');
   const [order, setOrder] = useState<Order | null>(initialOrder);
   const draftId = useRef(crypto.randomUUID() as string),
@@ -358,6 +361,7 @@ export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder
               </div>
             </section>
           ))}
+          <div ref={setSendTarget}/>
           <dl>
             {[
               ['Subtotal', order?.subtotal],
@@ -446,6 +450,7 @@ export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder
           <small role="status">{notice}</small>
         </aside>
       </div>
+{order && identity.permissions.includes('prep.read') && <PrepPanel key={order.id} sendTarget={sendTarget} identity={identity} order={order} onOrder={next=>setOrder(current=>current?.id===next.id && current.version<=next.version?next:current)}/>}
       {checkoutOpen&&order&&<CheckoutDialog id={order.id} close={()=>setCheckoutOpen(false)} onOrder={setOrder} newSale={()=>{setCheckoutOpen(false);draftId.current=crypto.randomUUID();setOrder(null);setNotice('');setError('');retry.current=null;}}/>}
       <Dialog
         open={!!selected}

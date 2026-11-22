@@ -1,3 +1,4 @@
+import { sentUnits } from './preparation';
 import { finishVisit } from './floor';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -80,6 +81,27 @@ export class Orders {
         settings.tax_included!,
       );
   }
+  // The calling order or preparation command owns the write transaction.
+  persist(order: Order, now: string) {
+    const totals = orderTotals(order.lines, order.included, order.discountBps);
+    this.db
+      .prepare(
+        `UPDATE local_order SET state=?,lines=?,note=?,discount_bps=?,subtotal=?,discount=?,tax=?,total=?,version=version+1,updated=? WHERE id=?`,
+      )
+      .run(
+        order.state,
+        JSON.stringify(order.lines),
+        order.note,
+        order.discountBps,
+        totals.subtotal,
+        totals.discount,
+        totals.tax,
+        totals.total,
+        now,
+        order.id,
+      );
+    return totals;
+  }
   private snapshot(action: Extract<Action, { type: 'add' }>, defaultRate: number): Line {
     const p = this.db
       .prepare(
@@ -139,6 +161,7 @@ export class Orders {
           const next = action.state;
           if (next === 'cancelled' && !supervisor)
             throw new AppError('FORBIDDEN', 'Se requiere autorización para cancelar.');
+          if(next==='cancelled' && this.db.prepare("SELECT 1 FROM prep_line l JOIN prep_batch b ON b.id=l.batch_id WHERE b.order_id=? AND l.state NOT IN ('delivered','cancelled') LIMIT 1").get(order.id)) throw new AppError('CONFLICT','Resuelve las comandas activas antes de cancelar el pedido.');
           const valid =
             (order.state === 'open' && ['suspended', 'pending', 'cancelled'].includes(next)) ||
             (order.state === 'suspended' && ['open', 'cancelled'].includes(next)) ||
@@ -164,6 +187,8 @@ export class Orders {
             case 'remove': {
               const index = order.lines.findIndex((l) => l.id === action.lineId);
               if (index < 0) throw new AppError('CONFLICT', 'Artículo no disponible.');
+              const sent=sentUnits(this.db,order.id)[action.lineId]??0;
+              if(sent && (action.type==='remove'|| action.quantity<sent || action.note!==order.lines[index]!.note)) throw new AppError('CONFLICT','El artículo ya se envió. Registra una corrección en su comanda.');
               if (action.type === 'remove') order.lines.splice(index, 1);
               else {
                 const line = order.lines[index]!;
@@ -182,23 +207,7 @@ export class Orders {
               break;
           }
         }
-        const totals = orderTotals(order.lines, order.included, order.discountBps);
-        this.db
-          .prepare(
-            `UPDATE local_order SET state=?,lines=?,note=?,discount_bps=?,subtotal=?,discount=?,tax=?,total=?,version=version+1,updated=? WHERE id=?`,
-          )
-          .run(
-            order.state,
-            JSON.stringify(order.lines),
-            order.note,
-            order.discountBps,
-            totals.subtotal,
-            totals.discount,
-            totals.tax,
-            totals.total,
-            now,
-            cmd.id,
-          );
+        const totals=this.persist(order,now);
         if (action.type==='state' && action.state==='cancelled') finishVisit(this.db,order.id,'cancelled',actor,now);
         const change = action.type === 'state' ? action.state : action.type;
         this.db

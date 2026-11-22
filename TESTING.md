@@ -1,4 +1,32 @@
-# Informe de revisión · Entrega 4.1 · 0.4.0-alpha.1
+# Informe de revisión · Entrega 4.2 · 0.4.0-alpha.2
+
+La revisión comenzó en el commit `8174321`, con el árbol de Git limpio. Antes de editar pasaron TypeScript, las 74 pruebas Vitest y los 12 escenarios Electron existentes. Las pruebas crearon sus propias bases y perfiles temporales.
+
+| Verificación | Comprobación |
+| --- | --- |
+| Mostrador y mesa | El envío conserva producto, variante, extras, instrucciones, autor, hora, pedido y origen. Un lote admite varias líneas. Aumentar la cantidad de una línea de dos a tres produjo una segunda comanda de una unidad. |
+| Concurrencia y reintentos | Dos procesos independientes enviaron el mismo pedido con solicitudes distintas. Solo uno creó el lote. El reintento con la clave original tuvo éxito y el uso de esa clave con otro contenido o actor fue rechazado. Un fallo de auditoría provocado revirtió la operación. |
+| Estados e historial | Se verificaron los cuatro pasos desde pendiente hasta entregado, los saltos inválidos, versiones obsoletas, solicitudes, rechazo, corrección en preparación y cancelación por supervisor. Los cambios conservan la instrucción original. |
+| Autorización | Se comprobaron las restricciones del cocinero, cajero y mesero, incluida la pérdida de acceso del mesero anterior tras una reasignación. Cocina recibe datos de preparación. El descuento de unidades y las correcciones requieren supervisión. |
+| Mesas y recuperación | El traslado conservó el folio y la comanda de origen. La consulta mostró la nueva mesa. Se verificó la recuperación del pedido suspendido y la conservación de una visita cerrada. |
+| Caja y comprobantes | En un pedido de $232 se registró un abono de $5. El intento de descontar unidades fue rechazado. Se canceló la preparación, se liquidaron los $227 restantes y se verificó que otra cancelación operativa posterior conservaba los mismos movimientos y comprobantes. |
+| Migración 9 → 10 | Una base del esquema 9 contenía una mesa ocupada y un pedido con variante y extra. Tras la migración se comparó el pedido completo y se abrió el respaldo con el esquema antiguo. Un segundo arranque conservó el envío y la comprobación de claves foráneas pasó. |
+| Flujo de escritorio offline | En la mesa Sol se registró la primera comanda con doble clic, se corrigió la instrucción en preparación y se marcó listo el café. Se envió el segundo café en otro lote. Tras terminar el proceso de Electron a la fuerza, se compararon las dos comandas completas, se confirmó la entrega y se cobró la cuenta de $90 hasta dejar el saldo en cero. |
+
+Los casos de dominio están en `tests/unit/floor.test.ts`. El flujo de escritorio y la comprobación de accesibilidad están en `tests/e2e/desktop.spec.ts`. La prueba de escritorio usa el preload para crear los datos iniciales y la interfaz para enviar, corregir, entregar y cobrar.
+
+### Resultados finales en Windows x64
+
+| Ejecución | Resultado |
+| --- | --- |
+| TypeScript y compilación de producción | Aprobados con `npm.cmd run dist:win -- --config.directories.output=artifacts/prep-42-windows`. |
+| Vitest sobre SQLite de Electron | 79 aprobadas, 0 fallidas. [Registro de dominio e integración](artifacts/prep-domain-final.log) |
+| Playwright sobre la aplicación compilada | 13 aprobadas, 0 fallidas. [Registro de Electron](artifacts/prep-electron-final.log) |
+| Playwright sobre el ejecutable Windows x64 empaquetado | Los mismos 13 escenarios aprobados, 0 fallidos. La regresión de impresión usó Microsoft Print to PDF mediante una cola temporal. [Registro del ejecutable](artifacts/prep-packaged.log) · [Capturas](artifacts/print-check-e2a2f05f-1f77-4c4d-9635-5921637fddba/) |
+
+El instalador NSIS de revisión pesa 125371927 bytes. SHA-256 `94413827CE81DCB58DC5424D9A205F0A81C1764DDA751DBD4D4FEC6C074B5844`. La distribución comercial, la firma y la instalación en un Windows limpio quedan pendientes. El sistema funciona en un equipo local. La pantalla KDS de la 4.3 y la operación entre dispositivos por LAN requieren entregas posteriores. [Instalador de revisión](artifacts/prep-42-windows/MesaCloud-Local-0.4.0-alpha.2-Setup.exe)
+
+## Informe histórico · Entrega 4.1 · 0.4.0-alpha.1
 
 La revisión partió de `23e67d2` con Git limpio. La base 0.3.0 pasó 68 pruebas de dominio e integración y 11 escenarios Electron antes de editar. Se usaron bases y perfiles aislados.
 

@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.4.0-alpha.2 · Entrega 4.2
+
+- Envío incremental a preparación desde pedidos de mesa y mostrador. Cada comanda conserva artículos, instrucciones, responsable, hora y ubicación al enviar.
+- Seguimiento por línea desde el POS y la vista Comandas. Las solicitudes, correcciones, entregas y cancelaciones identifican al usuario y quedan en el historial.
+- Migración SQLite 010, idempotencia y control de versiones. Las unidades en preparación quedan protegidas frente a ediciones del pedido. Un ajuste a la cuenta exige autorización y ausencia de movimientos de cobro.
+
 ## 0.4.0-alpha.1 · Entrega 4.1
 
 - Plano táctil por área con capacidad, mesero, comensales, tiempo de servicio y total según permisos.

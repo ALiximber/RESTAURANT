@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type DesktopApi } from '../shared/contracts';
 
 const api: DesktopApi = Object.freeze({
+  prepPage:(input:Parameters<DesktopApi['prepPage']>[0])=>ipcRenderer.invoke(IPC.prepPage,input),
+  prepEvents:(input:Parameters<DesktopApi['prepEvents']>[0])=>ipcRenderer.invoke(IPC.prepEvents,input),
+  prepWrite:(input:Parameters<DesktopApi['prepWrite']>[0])=>ipcRenderer.invoke(IPC.prepWrite,input),
   floorPlan:()=>ipcRenderer.invoke(IPC.floorPlan),
   floorWrite:(input:Parameters<DesktopApi['floorWrite']>[0])=>ipcRenderer.invoke(IPC.floorWrite,input),
   salesHistory:(input:Parameters<DesktopApi['salesHistory']>[0])=>ipcRenderer.invoke(IPC.salesHistory,input),
