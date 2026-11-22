@@ -17,6 +17,7 @@ import {
 import type { Identity } from '../../shared/auth';
 import type { Order } from '../../shared/orders';
 import type { Connection } from './connection';
+import { finishVisit } from './floor';
 import { captureReceipt } from './receipt-capture';
 import { Orders } from './orders';
 
@@ -236,6 +237,7 @@ export class CashRepository {
             '',
           );
           this.setBalance(order, s.id, balance, now);
+          if (balance===0 && order.serviceTable) finishVisit(this.db,order.id,'paid',actor,now);
         } else if (a.type === 'income' || a.type === 'withdrawal') {
           insert.run(
             ...head,

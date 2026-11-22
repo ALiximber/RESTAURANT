@@ -556,6 +556,142 @@ test('cajero offline conserva un solo cobro, ticket térmico y corte de $850 al 
   }
 });
 
+test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tras reiniciar', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  const seeded = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      cat = crypto.randomUUID();
+    return [
+      await api.saveRestaurant({
+        name: 'Casa del Patio',
+        address: '',
+        phone: '',
+        timezone: 'America/Mexico_City',
+        expectedVersion: 0,
+      }),
+      await api.saveUser({
+        username: 'luz.sala',
+        displayName: 'Luz Sala',
+        password: 'Temporal-mesas-2026!',
+        role: 'waiter',
+        active: true,
+        expectedVersion: 0,
+      }),
+      await api.saveCategory({ id: cat, name: 'Bebidas', icon: '☕', position: 1, active: true, version: 0 }),
+      await api.saveProduct({
+        id: crypto.randomUUID(),
+        categoryId: cat,
+        name: 'Café de olla',
+        sku: 'CAF',
+        price: 4500,
+        description: '',
+        version: 0,
+        active: true,
+        available: true,
+        variants: [],
+        extras: [],
+        image: null,
+      }),
+    ].map((r) => r.ok);
+  });
+  expect(seeded).toEqual([true, true, true, true]);
+  const click = (label: string) => page.getByRole('button', { name: label, exact: true }).click();
+  let tableName = 'T-01';
+  const card = () => page.locator('.floor-card').filter({ hasText: tableName });
+  await click('Mesas');
+  await click('Administrar plano');
+  await click('Nueva área');
+  await page.getByLabel('Nombre del área').fill('Terraza');
+  await page.getByLabel('Descripción', { exact: true }).fill('Patio exterior');
+  await click('Crear área');
+  await click('Nueva mesa');
+  await page.getByLabel('Nombre o número de mesa').fill('T-01');
+  await click('Crear mesa');
+  await click('Nueva mesa');
+  await page.getByLabel('Nombre o número de mesa').fill('T-02');
+  await click('Crear mesa');
+  await click('Volver al servicio');
+  await expect(card()).toContainText('Disponible');
+  await card().click();
+  await page.getByLabel('Comensales', { exact: true }).fill('3');
+  await expect(page.getByLabel('Mesero asignado')).toContainText('Luz Sala');
+  await click('Confirmar apertura');
+  await expect(card()).toContainText('Ocupada');
+  await card().click();
+  await click('Abrir pedido en POS');
+  await expect(page.getByText('Terraza · T-01', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Café de olla.*Agregar/ }).click();
+  await expect(page.locator('.pos-line')).toContainText('Café de olla');
+  await click('Mesas');
+  await expect(card()).toContainText('$45.00');
+  await expect(card()).toContainText('3 / 4');
+  await expect(card()).toContainText('Luz Sala');
+  await card().click();
+  await page.getByText('Trasladar mesa', { exact: true }).click();
+  await page.getByLabel('Mesa de destino').selectOption({ label: 'Terraza · T-02' });
+  await click('Confirmar traslado');
+  await expect(card()).toContainText('Disponible');
+  tableName = 'T-02';
+  await expect(card()).toContainText('$45.00');
+  await checkAccessibility(page);
+  await page.screenshot({ path: info.outputPath('plano-terraza.png'), fullPage: true });
+  const before = await page.evaluate(async () => {
+    const r = await window.mesaCloud!.floorPlan();
+    if (!r.ok) throw Error(r.error.message);
+    return r.data.tables.find((t) => t.name === 'T-02')!;
+  });
+  await application!.close();
+  application = undefined;
+  page = await launch(false);
+  await page.context().setOffline(true);
+  await signIn(page, 'luz.sala', 'Temporal-mesas-2026!');
+  await page.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-mesas-2026!');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('Personal-mesas-2026!');
+  await page.getByLabel('Confirma la nueva contraseña').fill('Personal-mesas-2026!');
+  await click('Guardar contraseña');
+  await signIn(page, 'luz.sala', 'Personal-mesas-2026!');
+  await click('Mesas');
+  await expect(page.getByRole('button', { name: 'Administrar plano' })).toHaveCount(0);
+  const recovered = await page.evaluate(async () => {
+    const r = await window.mesaCloud!.floorPlan();
+    if (!r.ok) throw Error(r.error.message);
+    return r.data.tables.find((t) => t.name === 'T-02')!;
+  });
+  expect(recovered).toEqual({ ...before, movable: false });
+  await card().click();
+  await click('Abrir pedido en POS');
+  await expect(page.locator('.pos-line')).toContainText('Café de olla');
+  await page.getByRole('button', { name: /Café de olla.*Agregar/ }).click();
+  await expect(page.locator('.pos-line')).toHaveCount(2);
+  await click('Mesas');
+  await expect(card()).toContainText('$90.00');
+  await card().click();
+  await click('Confirmar solicitud de cuenta');
+  await expect(card()).toContainText('Cuenta solicitada');
+  await click('Activar modo oscuro');
+  await page.setViewportSize({ width: 390, height: 850 });
+  await checkAccessibility(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('mesa-cuenta-oscuro.png'), fullPage: true });
+  const denied = await page.evaluate(() =>
+    window.mesaCloud!.floorWrite({
+      requestId: crypto.randomUUID(),
+      action: {
+        id: crypto.randomUUID(),
+        version: 0,
+        type: 'area',
+        name: 'Restringida',
+        description: '',
+        position: 0,
+        active: true,
+      },
+    }),
+  );
+  expect(denied).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+});
+
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -585,7 +721,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

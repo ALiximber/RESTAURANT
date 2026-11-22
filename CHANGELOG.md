@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.4.0-alpha.1 · Entrega 4.1
+
+- Plano táctil por área con capacidad, mesero, comensales, tiempo de servicio y total según permisos.
+- Apertura, recuperación, reasignación, solicitud de cuenta y traslado auditado con el POS existente.
+- Migración 009 aditiva, protección contra aperturas simultáneas y liberación de la mesa al liquidar o cancelar el pedido.
+
 ## 0.3.0 · Entrega 3.4
 
 - Comprobantes emitidos dentro de la transacción de cobro, instantáneas de comercio y artículos, impuestos, efectivo y cambio. Las correcciones se registran por separado.

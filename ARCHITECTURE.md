@@ -1,5 +1,15 @@
 ﻿# Arquitectura
 
+## Áreas, mesas y servicio en el esquema 9
+
+La migración 009 añade áreas, mesas, ocupaciones, traslados, permisos y claves de idempotencia. La apertura desde el esquema 8 utiliza el respaldo verificado previo a migraciones. Los pedidos anteriores siguen siendo de mostrador y las tablas financieras conservan sus definiciones.
+
+El servicio `Floor` valida el permiso, la versión y el estado dentro de la operación de escritura. Los cambios, la auditoría y la clave de solicitud se confirman en una transacción SQLite inmediata. Un índice único parcial permite una ocupación abierta por mesa. Un pedido solo puede estar vinculado a una visita. Los nombres normalizados son únicos dentro del área. Una posición ordinal persistida organiza la cuadrícula.
+
+`Orders.createOpen` inicializa tanto pedidos de mesa como de mostrador. La autorización del mesero utiliza la asignación vigente y conserva el autor original del pedido. El total mostrado proviene del POS. La solicitud de cuenta se guarda en la visita. Un pago final o una cancelación autorizada cierra la visita dentro de su propia transacción. Un reembolso posterior conserva la visita cerrada. OperationGate incluye las escrituras del plano y bloquea la actualización con mesas ocupadas, incluso cuando el pedido está suspendido.
+
+El traslado valida ambas versiones, la capacidad, el estado del pedido y la ausencia de movimientos financieros. La visita conserva su hora de apertura, mesero, comensales y folio. El historial inmutable identifica origen y destino, sus nombres, el responsable y la hora. Las reasignaciones quedan en auditoría y la baja de mesas es lógica.
+
 ## Comprobantes, impresión y ventas en el esquema 8
 
 `cash-repository.ts` invoca a `receipt-capture.ts` en la misma transacción inmediata que actualiza el saldo y escribe el diario. SQLite exige un único original por pedido y un único comprobante por movimiento. Las líneas provienen del pedido congelado, los importes del cobro confirmado y el desglose por tasa del mismo algoritmo de redondeo por línea. Cada documento retiene el nombre, contacto, zona horaria, pie y referencia al PNG de la fecha de emisión. Una devolución registra un importe negativo. Una nueva liquidación tras una reversión registra el saldo recuperado.

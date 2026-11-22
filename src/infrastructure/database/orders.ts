@@ -1,3 +1,4 @@
+import { finishVisit } from './floor';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '../../domain/errors';
@@ -26,7 +27,7 @@ export class Orders {
     return this.db
       .prepare(
         `SELECT id,folio,state,updated,employee,total FROM local_order
-     WHERE (? IS NULL OR state=?) AND (?=0 OR employee_id=?) ORDER BY folio DESC LIMIT 25 OFFSET ?`,
+     WHERE (? IS NULL OR state=?) AND (?=0 OR COALESCE((SELECT waiter_id FROM table_visit v WHERE v.order_id=local_order.id),employee_id)=?) ORDER BY folio DESC LIMIT 25 OFFSET ?`,
       )
       .all(
         state ?? null,
@@ -44,14 +45,40 @@ export class Orders {
       )
       .get(id);
     if (!row) return;
-    if (actor.user.role === 'waiter' && row.employeeId !== actor.user.id)
+    const serviceTable=this.db.prepare('SELECT area_name area,table_name name,waiter_id waiterId FROM table_visit WHERE order_id=?').get(id)??null;
+    if (actor.user.role === 'waiter' && (serviceTable?.waiterId??row.employeeId) !== actor.user.id)
       throw new AppError('FORBIDDEN', 'Este pedido pertenece a otra persona.');
-    return { ...row, included: Boolean(row.included), lines: JSON.parse(String(row.lines)) } as Order;
+    return { ...row,serviceTable, included: Boolean(row.included), lines: JSON.parse(String(row.lines)) } as Order;
   }
   read(input: unknown, actor: Identity) {
     const order = this.find(z.string().uuid().parse(input), actor);
     if (!order) throw new AppError('CONFLICT', 'Pedido no disponible.');
     return order;
+  }
+  // Both callers own the write transaction. Counter orders start with their first item.
+  createOpen(id:string,employeeId:string,employee:string,now:string){
+    const settings = this.db
+      .prepare('SELECT tax_bps,tax_included FROM restaurant WHERE singleton=1')
+      .get();
+    if (!settings)
+      throw new AppError(
+        'VALIDATION',
+        'Configura el establecimiento y sus impuestos antes de abrir pedidos.',
+      );
+    this.db
+      .prepare(
+        `INSERT INTO local_order(id,employee_id,employee,created,updated,version,state,note,lines,rate,included,discount_bps,subtotal,discount,tax,total)
+   VALUES(?,?,?,?,?,0,'open','','[]',?,?,0,0,0,0,0)`,
+      )
+      .run(
+        id,
+        employeeId,
+        employee,
+        now,
+        now,
+        settings.tax_bps!,
+        settings.tax_included!,
+      );
   }
   private snapshot(action: Extract<Action, { type: 'add' }>, defaultRate: number): Line {
     const p = this.db
@@ -102,30 +129,10 @@ export class Orders {
         if (!order) {
           if (action.type !== 'add')
             throw new AppError('VALIDATION', 'Agrega un producto para iniciar el pedido.');
-          const settings = this.db
-            .prepare('SELECT tax_bps,tax_included FROM restaurant WHERE singleton=1')
-            .get();
-          if (!settings)
-            throw new AppError(
-              'VALIDATION',
-              'Configura el establecimiento y sus impuestos antes de abrir pedidos.',
-            );
-          this.db
-            .prepare(
-              `INSERT INTO local_order(id,employee_id,employee,created,updated,version,state,note,lines,rate,included,discount_bps,subtotal,discount,tax,total)
-         VALUES(?,?,?,?,?,0,'open','','[]',?,?,0,0,0,0,0)`,
-            )
-            .run(
-              cmd.id,
-              actor.user.id,
-              actor.user.displayName,
-              now,
-              now,
-              settings.tax_bps!,
-              settings.tax_included!,
-            );
+          this.createOpen(cmd.id,actor.user.id,actor.user.displayName,now);
           order = this.read(cmd.id, actor);
         }
+        if (order.serviceTable && actor.user.role==='cashier' && !(action.type==='state' && action.state==='pending')) throw new AppError('FORBIDDEN','Caja puede preparar y cobrar esta cuenta. El mesero administra los artículos.');
         const supervisor = actor.permissions.includes('orders.supervise');
         if (action.type === 'state') {
           if(order.cashSessionId) throw new AppError('CONFLICT','El pedido tiene cobros confirmados. Revisa los movimientos de caja.');
@@ -192,6 +199,7 @@ export class Orders {
             now,
             cmd.id,
           );
+        if (action.type==='state' && action.state==='cancelled') finishVisit(this.db,order.id,'cancelled',actor,now);
         const change = action.type === 'state' ? action.state : action.type;
         this.db
           .prepare(

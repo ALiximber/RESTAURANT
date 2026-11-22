@@ -1,4 +1,25 @@
-# Informe de revisión · Entrega 3.4 · 0.3.0
+# Informe de revisión · Entrega 4.1 · 0.4.0-alpha.1
+
+La revisión partió de `23e67d2` con Git limpio. La base 0.3.0 pasó 68 pruebas de dominio e integración y 11 escenarios Electron antes de editar. Se usaron bases y perfiles aislados.
+
+| Verificación | Resultado |
+| --- | --- |
+| Suite final | TypeScript y compilación aprobados. Pasaron 74/74 pruebas Vitest y 12/12 escenarios Electron, incluidas las regresiones de la Fase 3. Los mismos 12 escenarios pasaron sobre el ejecutable x64 empaquetado. |
+| Configuración y permisos | Alta, edición, orden, desactivación, duplicados por área, capacidad y mesa fuera de servicio. Se comprobó la restricción de caja y cocina, la reasignación por gerente y el acceso directo al pedido según el mesero asignado. |
+| Concurrencia e historial | Dos procesos compitieron por la misma mesa. Hubo una apertura, un conflicto y un solo pedido. Un fallo inducido de auditoría revirtió tanto ocupación como pedido. Se conservaron los nombres históricos después de desactivar la mesa. |
+| Traslado, venta y caja | Se rechazaron destino ocupado, fuera de servicio o sin capacidad, versión obsoleta, mesero sin permiso y cuenta solicitada. El traslado autorizado conservó folio y artículos. Un abono mantuvo la mesa ocupada. La liquidación la liberó y una devolución posterior respetó al siguiente grupo. |
+| Migración 8 → 9 | Se abrió una base de esquema 8 con un pedido suspendido. Se recuperaron folio, estado, nota y versión como venta de mostrador. Se verificaron claves foráneas y se abrió el respaldo por separado con el esquema 8. |
+| Servicio offline en la interfaz | Terraza, mesas T-01 y T-02, tres comensales y Luz Sala. Se agregó un café de $45 y se trasladó el servicio. Tras reiniciar, Luz recuperó el mismo folio en T-02, agregó otro café y solicitó la cuenta por $90. Se comprobó accesibilidad en temas claro y oscuro y ancho de 390 px. |
+
+**Evidencia.** En `artifacts/` se conservan `floor-baseline.log`, `floor-domain.log`, `floor-check.log`, `floor-windows.log` y `floor-packaged.log`. Las capturas del ejecutable y la prueba de impresión están en `artifacts/print-check-6e37d1ab-f4ab-4da7-9ff8-07997cc29985/`. El instalador NSIS x64 de revisión pesa 125360944 bytes. SHA-256 `AFC7F63139EF2F9E301280E8577D38E9B039ECC86E1C3488BB0530660568B53C`.
+
+**Incidencia de pruebas.** Después de los 12 escenarios empaquetados, el sistema de impresión todavía retenía el puerto virtual durante su retirada. Se retiró el puerto de prueba y se añadió un reintento acotado para ese error. La repetición del escenario de impresión y su limpieza está en `artifacts/floor-print-cleanup.log`.
+
+**Archivos principales.** `src/infrastructure/database/migrations/009_floor.sql`, el servicio `src/infrastructure/database/floor.ts`, el contrato `src/shared/floor.ts` y la integración en `orders.ts` y `cash-repository.ts`. La autorización y el transporte pasan por los servicios de aplicación, main y preload. El plano está en `src/renderer/features/floor.tsx` y `floor.css`, conectado a `app.tsx` y `pos.tsx`. Las pruebas específicas están en `tests/unit/floor.test.ts` y `tests/e2e/desktop.spec.ts`.
+
+**Límites.** La posición se edita mediante el orden de la cuadrícula. Arrastrar mesas, unir o separar cuentas y enviar comandas quedan para entregas posteriores. El instalador de revisión carece de firma comercial. La instalación en Windows limpio y la validación física con impresoras térmicas continúan pendientes.
+
+## Informe histórico · Entrega 3.4 · 0.3.0
 
 La revisión partió del commit `791900a`. Antes de editar pasaron TypeScript, 63 pruebas de dominio/integración y 10 escenarios Electron. El diario utiliza centavos y compensaciones por turno. La auditoría identificó que una reversión total liberaba el bloqueo de edición de los artículos. La 3.4 protege los artículos de todo pedido que ya tenga un original emitido, incluso después de esa reversión.
 

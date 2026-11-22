@@ -13,7 +13,8 @@ export function loadMigrations(directory: string): Migration[] {
     { version: 5, name: 'catalog', sql: readFileSync(join(directory, '005_catalog.sql'), 'utf8') },
     { version: 6, name: 'orders', sql: readFileSync(join(directory, '006_orders.sql'), 'utf8') },
     { version: 7, name: 'cash', sql: readFileSync(join(directory, '007_cash.sql'), 'utf8') },
-    { version: 8, name:'receipts', sql: readFileSync(join(directory,'008_receipts.sql'),'utf8') }];
+    { version: 8, name:'receipts', sql: readFileSync(join(directory,'008_receipts.sql'),'utf8') },
+    {version:9,name:'floor',sql:readFileSync(join(directory,'009_floor.sql'),'utf8')}];
 }
 
 export function migrate(db: Connection, migrations: Migration[]): void {

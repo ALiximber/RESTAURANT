@@ -39,7 +39,9 @@ El esquema 8 conserva la protección de las escrituras de caja, las sesiones abi
 
 ## Fase 4 — restaurante
 
-Áreas y mesas, cuentas, comandas y KDS con máquina de estados e historial. Probar adiciones después de enviar a cocina, cancelaciones autorizadas y cierre de mesa.
+- **4.1 · Servicio por mesa.** Disponible para revisión en `0.4.0-alpha.1`. Incluye áreas, cuadrícula ordenada, ocupación, asignación, solicitud de cuenta, traslado sencillo, historial e integración con el POS y caja.
+- **4.2 · Comandas y cocina.** Pendiente de autorización.
+- **4.4 · División avanzada.** Pendiente. Una unión o separación futura deberá conservar el origen de cada artículo, la asignación de cantidades y los folios implicados. Los pagos confirmados conservarán su movimiento, recibo y turno. Una corrección financiera requerirá autorización y un movimiento compensatorio auditable.
 
 ## Fase 5 — administración
 

@@ -49,6 +49,7 @@ export interface Line {
   note: string;
 }
 export interface Order {
+  serviceTable?: { area:string;name:string;waiterId:string } | null;
   id: string;
   folio: number;
   employee: string;

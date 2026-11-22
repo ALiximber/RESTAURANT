@@ -23,8 +23,10 @@ import { CashPanel } from './features/cash-panel';
 import { Pos } from './features/pos';
 import {Operations,SalesPage} from './features/sales';
 import {PrinterSettings} from './features/receipts';
-type Page = 'sales' | 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
-const titles = {sales:'Historial de ventas',cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
+import {FloorPage} from './features/floor';
+import type {Order} from '../shared/orders';
+type Page = 'floor' | 'sales' | 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
+const titles = {floor:'Mesas',sales:'Historial de ventas',cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'; }
 
 export function App() {
@@ -37,6 +39,7 @@ export function App() {
     const poll = async () => { try { setUpdateNotice(unwrap(await desktop().updateStatus())); } catch { /* The page exposes actionable errors. */ } };
     void poll(); const interval = setInterval(() => void poll(), 30000); return () => clearInterval(interval);
   }, [identity.user.id]);
+  const [initialOrder,startOrder]=useState<Order|null>(null);
   const [page, setPage] = useState<Page>('home');
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [error, setError] = useState('');
@@ -52,7 +55,8 @@ export function App() {
   useEffect(() => { void refresh(); }, []);
   const go = (destination: Page) => {
     if ((['sales','cash'].includes(destination) && !can('cash.work')) || (destination === 'pos' && !can('orders.work')) || (destination === 'catalog' && !can('catalog.manage')) || (destination === 'users' && !can('users.read')) || (destination === 'audit' && !can('audit.read')) || (['system', 'updates'].includes(destination) && !can('system.read'))) return;
-    setPage(destination);
+    if(destination==='floor'&&!can('floor.read'))return;
+    startOrder(null);setPage(destination);
   };
   async function logout() { try { unwrap(await desktop().logout()); await refreshAuth(); } catch (caught) { setError(errorMessage(caught)); } }
   return <div className="app-shell"><a className="skip-link" href="#main-content">Ir al contenido</a>
@@ -68,7 +72,8 @@ export function App() {
         {can('orders.work') && <button className={`nav-item ${page==='pos'?'active':''}`} aria-current={page==='pos'?'page':undefined} onClick={()=>go('pos')}><ShoppingBag size={19}/>Punto de venta</button>}
         {can('cash.work') && <button className={`nav-item ${page === 'cash' ? 'active' : ''}`} aria-current={page==='cash'?'page':undefined} onClick={()=>go('cash')}><Wallet size={19}/>Caja</button>}
         {can('cash.work') && <button className={'nav-item '+(page==='sales'?'active':'')} onClick={()=>go('sales')}><History size={19}/>Historial de ventas</button>}
-        {[[UtensilsCrossed, 'Mesas'], [ClipboardList, 'Cocina']].map(([Icon, name]) => {
+        {can('floor.read')&&<button className={'nav-item '+(page==='floor'?'active':'')} aria-current={page==='floor'?'page':undefined} onClick={()=>go('floor')}><UtensilsCrossed size={19}/>Mesas</button>}
+        {[[ClipboardList, 'Cocina']].map(([Icon, name]) => {
           const NavIcon = Icon as typeof ShoppingBag;
           return <button key={String(name)} className="nav-item future" disabled aria-label={String(name)} title="Disponible en una siguiente fase"><NavIcon size={19} /><span>{String(name)}</span><LockKeyhole size={12} /></button>;
         })}
@@ -89,7 +94,8 @@ export function App() {
         {loading && !status ? <div className="loading" role="status"><LoaderCircle className="spin" />Abriendo tu espacio de trabajo…</div> : status && <>
           {page==='sales'&&can('cash.work')&&<SalesPage zone={status.restaurant?.timezone??'America/Mexico_City'}/>}
           {page==='cash' && can('cash.work') && <CashPanel key={identity.user.id} identity={identity}/>}
-          {page === 'pos' && can('orders.work') && <Pos key={identity.user.id} identity={identity}/>}
+          {page==='floor'&&can('floor.read')&&<FloorPage identity={identity} onOrder={o=>{startOrder(o);setPage('pos');}}/>}
+          {page === 'pos' && can('orders.work') && <Pos key={initialOrder?.id??identity.user.id} initialOrder={initialOrder} identity={identity}/>}
           {page === 'catalog' && can('catalog.manage') && <Catalog />}
           {page === 'home' && <Home status={status} go={go} />}
           {page === 'settings' && <RestaurantForm status={status} onSaved={next => setStatus({ ...status, restaurant: next })} />}

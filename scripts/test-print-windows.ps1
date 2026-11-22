@@ -25,7 +25,16 @@ try {
       if ($LASTEXITCODE -ne 0) {throw "Playwright exit $LASTEXITCODE"}
       Write-Output "Evidencia: $out"
     } finally {Remove-Printer -Name $device}
-  } finally {Remove-PrinterPort -Name $destination}
+  } finally {
+    # Windows can acknowledge queue deletion before the spooler releases its port.
+    for ($attempt=1; $attempt -le 20; $attempt++) {
+      try {Remove-PrinterPort -Name $destination -ErrorAction Stop; break}
+      catch {
+        if ($_.FullyQualifiedErrorId -notmatch '0x800700aa' -or $attempt -eq 20) {throw}
+        Start-Sleep -Milliseconds 500
+      }
+    }
+  }
 } finally {
   $env:MESACLOUD_TEST_PDF_QUEUE=$oldQueue
   $env:MESACLOUD_TEST_PDF_FILE=$oldFile

@@ -25,10 +25,10 @@ const folio = (n: number) => 'P-' + String(n).padStart(6, '0');
 const msg = (error: unknown) => (error instanceof Error ? error.message : 'Error de operación.');
 type Popup = 'history' | 'line' | 'note' | 'discount' | 'cancelled' | 'pending' | 'remove' | null;
 
-export function Pos({ identity }: { identity: Identity }) {
+export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder:Order|null }) {
   const [checkoutOpen,setCheckoutOpen]=useState(false);
   const supervisor = identity.permissions.includes('orders.supervise');
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, setOrder] = useState<Order | null>(initialOrder);
   const draftId = useRef(crypto.randomUUID() as string),
     lock = useRef(false);
   const retry = useRef<Command | null>(null);
@@ -99,7 +99,8 @@ export function Pos({ identity }: { identity: Identity }) {
     };
   }, [popup, historyPage, historyState]);
   const open = !order || order.state === 'open';
-  const editItems = open && (!order?.discountBps || supervisor);
+  const cashierTable=!!order?.serviceTable && identity.user.role==='cashier';
+  const editItems = !cashierTable && open && (!order?.discountBps || supervisor);
   async function write(action: Action) {
     if (lock.current) return;
     lock.current = true;
@@ -175,7 +176,7 @@ export function Pos({ identity }: { identity: Identity }) {
     <section className="pos">
       <header className="pos-head">
         <div>
-          <h1>Punto de venta</h1>
+          <h1>Punto de venta</h1><p>{order?.serviceTable?order.serviceTable.area+' · '+order.serviceTable.name:'Venta de mostrador'}</p>
         </div>
         <Button
           variant="outline"
@@ -381,19 +382,19 @@ export function Pos({ identity }: { identity: Identity }) {
           <div className="pos-actions">
             {order && open && (
               <>
-                <Button disabled={busy} onClick={() => setPopup('pending')}>
+                <Button disabled={busy||!order.lines.length} onClick={() => setPopup('pending')}>
                   Preparar para cobro
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy||cashierTable}
                   onClick={() => void write({ type: 'state', state: 'suspended' })}
                 >
                   Suspender
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy||cashierTable}
                   onClick={() => {
                     setInput(order.note);
                     setPopup('note');
@@ -416,7 +417,7 @@ export function Pos({ identity }: { identity: Identity }) {
               </>
             )}
             {order && identity.permissions.includes('cash.work') && (order.state==='pending'||order.state==='paid') && <Button disabled={busy} onClick={()=>setCheckoutOpen(true)}>{order.state==='paid'?'Detalle de cobro':'Cobrar pedido'}</Button>}
-            {order && !order.cashSessionId && (order.state === 'suspended' || (order.state === 'pending' && supervisor)) && (
+            {order && !cashierTable && !order.cashSessionId && (order.state === 'suspended' || (order.state === 'pending' && supervisor)) && (
               <Button disabled={busy} onClick={() => void write({ type: 'state', state: 'open' })}>
                 Reabrir
               </Button>

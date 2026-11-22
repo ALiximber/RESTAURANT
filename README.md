@@ -1,6 +1,16 @@
 ﻿# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de revisión **0.3.0** permite completar ventas sin internet, recuperar comprobantes, reimprimirlos y cerrar caja.
+Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.1** incorpora el servicio por mesa. Mostrador y mesas comparten catálogo, pedidos, cobros, tickets y caja.
+
+## Entrega 4.1 · servicio por mesa
+
+1. Configura el establecimiento y registra al menos un empleado activo con rol **Mesero**. En **Mesas → Administrar plano**, el propietario o gerente crea las áreas y asigna a cada mesa su nombre, capacidad y posición en la cuadrícula. Se pueden reorganizar y desactivar áreas y mesas.
+2. Vuelve al servicio, selecciona una mesa disponible, indica los comensales y confirma el mesero. Para continuar un pedido abierto de mostrador, introduce su folio en **Vincular pedido abierto de mostrador**.
+3. Selecciona la mesa ocupada y pulsa **Abrir pedido en POS**. Los artículos se guardan en el mismo folio. Tras reiniciar, el mesero puede volver a su mesa desde el plano.
+4. **Confirmar solicitud de cuenta** marca la mesa para atención. Para cobrar, prepara el pedido en el POS y usa la caja habitual. Un abono conserva la ocupación. El pago final o la cancelación autorizada libera la mesa.
+5. El propietario y el gerente pueden reasignar al mesero y trasladar el servicio abierto a una mesa libre con capacidad suficiente, antes de solicitar la cuenta o registrar pagos. El traslado conserva los artículos, el folio y la hora de apertura.
+
+El paquete e instalador de revisión se encuentran en `artifacts/floor-41-windows/`. Los resultados están en [TESTING.md](TESTING.md).
 
 ## Entrega 3.4 · tickets, ventas y panel del día
 
