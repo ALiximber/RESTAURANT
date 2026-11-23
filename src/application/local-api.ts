@@ -28,6 +28,7 @@ export class LocalApi {
       case IPC.savePrintConfig:{this.auth.require(context,'restaurant.write');const printers=await this.devices?.list()??[];return this.foundation.printing.save(input,this.auth.require(context,'restaurant.write'),printers,b=>this.devices!.normalize(b));}
       case IPC.cashDesk: return this.foundation.cash.desk(input,this.auth.require(context,'cash.work'));
       case IPC.checkout: return this.foundation.cash.checkout(input,this.auth.require(context,'cash.work'));
+      case IPC.splitBill:{this.foundation.cash.split(input,this.auth.require(context,'cash.work'));this.foundation.changes.publish();return;}
       case IPC.cashWrite:{const result=this.foundation.cash.execute(input,this.auth.require(context,'cash.work'));this.foundation.changes.publish();return result;}
       case IPC.posCatalog: this.auth.require(context,'orders.work'); return this.foundation.catalog.list(input,true);
       case IPC.orderHistory: return this.foundation.orders.history(input,this.auth.require(context,'orders.work'));

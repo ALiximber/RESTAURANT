@@ -39,7 +39,7 @@ export class Kitchen {
         const headers = this.db
           .prepare(
             `SELECT b.id,b.order_id orderId,b.seq,b.opened,b.actor_name actor,b.order_note orderNote,b.area,b.table_name tableName,
-    o.folio,v.table_name currentTable,v.area_name currentArea,v.closed,v.waiter_name waiter,
+    o.folio,(v.table_name || coalesce((SELECT ' + ' || peer.area_name || ' · ' || peer.table_name FROM table_visit peer WHERE peer.joined_id=v.joined_id AND peer.id<>v.id),'')) currentTable,v.area_name currentArea,v.closed,v.waiter_name waiter,
     (SELECT coalesce(sum(quantity),0) FROM prep_line WHERE batch_id=b.id AND state IN ('ready','delivered')) finished,
     (SELECT coalesce(sum(quantity),0) FROM prep_line WHERE batch_id=b.id AND state<>'cancelled') units,
     CASE WHEN NOT EXISTS(SELECT 1 FROM prep_line WHERE batch_id=b.id AND state NOT IN ('delivered','cancelled')) THEN

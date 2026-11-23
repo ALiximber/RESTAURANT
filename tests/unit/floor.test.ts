@@ -448,6 +448,421 @@ const pageOf = (id: string, user = owner) =>
   api.preparation.page({ orderId: id, page: 0, active: false }, user);
 const editOrder = (id: string, version: number, action: Action, user = owner) =>
   api.orders.execute({ id, version, requestId: randomUUID(), action }, user);
+function preparedTable() {
+  configure();
+  send(seat());
+  const id = current().orderId!;
+  const o = api.orders.execute({ id, version: 0, requestId: randomUUID(), action: add }, waiter);
+  prep({ type: 'send', orderId: id, version: o.version }, waiter);
+  return editOrder(id, o.version, { type: 'state', state: 'pending' }, cashier);
+}
+it('congela subcuentas, reconcilia pagos mixtos, reversión, reimpresión y entrega tardía', () => {
+  const o = preparedTable(),
+    cmd = {
+      requestId: randomUUID(),
+      orderId: o.id,
+      version: o.version,
+      division: { mode: 'equal', count: 2 },
+      confirmed: true,
+    };
+  for (const who of [waiter, identity('cook')]) expect(() => api.cash.split(cmd, who)).toThrow('permiso');
+  const snapshot = pageOf(o.id);
+  db.exec("CREATE TRIGGER fail_split_audit BEFORE INSERT ON audit_log WHEN NEW.action='order.split' BEGIN SELECT RAISE(ABORT,'rollback split'); END");
+  expect(()=>api.cash.split(cmd,cashier)).toThrow('rollback split');
+  expect(db.prepare('SELECT count(*) n FROM split_part').get()?.n).toBe(0);
+  expect(api.orders.read(o.id,cashier).version).toBe(o.version);
+  db.exec('DROP TRIGGER fail_split_audit');
+  api.cash.split(cmd, cashier);
+  expect(()=>db.prepare('UPDATE local_order SET total=total+1 WHERE id=?').run(o.id)).toThrow('importes');
+  api.cash.split(cmd, cashier);
+  const view = () => api.cash.checkout(o.id, owner);
+  expect(() => editOrder(o.id, view().order.version, { type: 'state', state: 'open' })).toThrow();
+  expect(() =>
+    api.cash.split({ ...cmd, requestId: randomUUID(), version: view().order.version }, owner),
+  ).toThrow('división');
+  expect(pageOf(o.id)).toEqual(snapshot);
+  const [first, second] = view().parts;
+  const sessionId = api.cash.execute(
+    {
+      requestId: randomUUID(),
+      action: { type: 'open', terminalId: api.cash.desk({}, cashier).terminals[0]!.id, opening: 0 },
+    },
+    cashier,
+  ).sessionId;
+  const payment = (amount: number, partId?: string) =>
+    ({
+      type: 'cash',
+      sessionId,
+      orderId: o.id,
+      version: view().order.version,
+      amount,
+      received: amount + 20,
+      partId,
+    }) as const;
+  const run = (action: unknown, requestId = randomUUID()) =>
+    api.cash.execute({ action, requestId }, cashier);
+  for (const invalid of [payment(100), payment(100, randomUUID()), payment(5801, first!.id)])
+    expect(() => run(invalid)).toThrow('subcuenta');
+  const abono = payment(1000, first!.id),
+    key = randomUUID();
+  run(abono, key);
+  run(abono, key);
+  expect(view().parts[0]).toMatchObject({ balance: 4800, receipts: [] });
+  expect(() => run(abono)).toThrow('cambió');
+  run({
+    type: 'transfer',
+    sessionId,
+    orderId: o.id,
+    version: view().order.version,
+    partId: first!.id,
+    amount: 4800,
+    externalConfirmed: true,
+    reference: 'Confirmado',
+  });
+  const docId = view().parts[0]!.receipts[0]!,
+    doc = api.sales.detail(docId, cashier);
+  expect(doc.body).toMatchObject({
+    store: 'Local',
+    part: 'Subcuenta 1',
+    table: 'Terraza · Mesa 1',
+    subtotal: 5000,
+    tax: 800,
+    discount: 0,
+    total: 5800,
+    payments: [{ method: 'cash', changeDue: 20 }, { method: 'transfer' }],
+  });
+  expect(api.floor.plan(other).tables[0]!.parts).toEqual([]);
+  expect(api.floor.plan(waiter).tables[0]!.parts).toEqual([
+    { number: 1, balance: 0 },
+    { number: 2, balance: 5800 },
+  ]);
+  expect(() => api.sales.detail(docId, waiter)).toThrow();
+  expect(() => run(payment(1, first!.id))).toThrow('subcuenta');
+  run(payment(5800, second!.id));
+  const desk = () => api.cash.desk({ sessionId }, owner);
+  api.cash.execute(
+    {
+      requestId: randomUUID(),
+      action: {
+        type: 'refund',
+        sessionId,
+        version: desk().selected!.version,
+        original: key,
+        reason: 'Importe corregido',
+        confirmed: true,
+      },
+    },
+    owner,
+  );
+  expect(view().parts.map((p) => p.balance)).toEqual([1000, 0]);
+  run(payment(1000, first!.id));
+  expect(view().parts[0]!.receipts).toHaveLength(2);
+  expect(api.sales.dashboard(owner)).toMatchObject({
+    gross: 11600,
+    count: 1,
+    net: 11600,
+    methods: { cash: 6800, transfer: 4800 },
+  });
+  expect(current().state).toBe('occupied');
+  const line = snapshot.batches[0]!.lines[0]!;
+  let version = line.version;
+  for (const target of ['cooking', 'ready', 'delivered'] as const)
+    prep({ type: 'advance', lineId: line.id, version: version++, target });
+  expect(current().state).toBe('free');
+  expect(api.sales.detail(docId, owner).body).toEqual(doc.body);
+  const job = { id: randomUUID(), receiptId: docId, last: null, previous: null, copies: 1, copy: true };
+  api.printing.enqueue(job, owner);
+  api.printing.enqueue(job, owner);
+  expect(api.printing.claim()?.receiptId).toBe(docId);
+  expect(api.printing.document(docId).body).toEqual(doc.body);
+  api.printing.finish(job.id, { status: 'sent', error: '' });
+  api.printing.enqueue({ ...job, last: job.id, id: randomUUID() }, owner);
+  expect(api.sales.detail(docId, owner).jobs).toHaveLength(2);
+  expect(db.prepare('SELECT count(*) n FROM part_receipt').get()?.n).toBe(3);
+  expect(db.prepare("SELECT count(*) n FROM audit_log WHERE action='order.split'").get()?.n).toBe(1);
+  expect(db.pragma('foreign_key_check')).toEqual([]);
+});
+it('rechaza división tras cualquier movimiento incluso cuando se ha revertido', () => {
+  const o = preparedTable();
+  const sessionId = api.cash.execute(
+    {
+      requestId: randomUUID(),
+      action: { type: 'open', terminalId: api.cash.desk({}, owner).terminals[0]!.id, opening: 0 },
+    },
+    owner,
+  ).sessionId;
+  const original = randomUUID();
+  api.cash.execute(
+    {
+      requestId: original,
+      action: { type: 'cash', orderId: o.id, version: o.version, sessionId, amount: 500, received: 500 },
+    },
+    owner,
+  );
+  const divide = () =>
+    api.cash.split(
+      {
+        requestId: randomUUID(),
+        orderId: o.id,
+        version: api.orders.read(o.id, owner).version,
+        division: { mode: 'equal', count: 2 },
+        confirmed: true,
+      },
+      owner,
+    );
+  expect(divide).toThrow('movimientos');
+  api.cash.execute(
+    {
+      requestId: randomUUID(),
+      action: { type: 'void', sessionId, version: 2, original, reason: 'Corrección', confirmed: true },
+    },
+    owner,
+  );
+  expect(divide).toThrow('movimientos');
+  expect(db.prepare('SELECT count(*) n FROM split_part').get()?.n).toBe(0);
+});
+it('une dos folios con versiones y permisos y libera ambas mesas en la misma transacción', () => {
+  configure();
+  const b = randomUUID();
+  send({ ...table, id: b, name: 'Segunda' });
+  send(seat());
+  send({ ...seat(), id: b });
+  const tables = api.floor.plan(owner).tables,
+    first = tables.find((t) => t.id === tableId)!,
+    second = tables.find((t) => t.id === b)!;
+  const o = api.orders.execute(
+    { id: first.orderId, version: 0, requestId: randomUUID(), action: add },
+    waiter,
+  );
+  prep({ type: 'send', orderId: o.id, version: o.version });
+  const join = {
+    type: 'join',
+    id: tableId,
+    destination: b,
+    version: first.version,
+    destinationVersion: second.version,
+    sourceOrderVersion: o.version,
+    destinationOrderVersion: 0,
+    confirmed: true,
+  } as const;
+  expect(() => send(join, cashier)).toThrow('permiso');
+  expect(() => send({ ...join, sourceOrderVersion: 0 })).toThrow();
+  const request = { requestId: randomUUID(), action: join },
+    manager = identity('manager');
+  api.floor.write(request, manager);
+  api.floor.write(request, manager);
+  expect(pageOf(o.id).batches[0]).toMatchObject({
+    currentTable: 'Mesa 1 + Terraza · Segunda',
+    tableName: 'Mesa 1',
+  });
+  expect(
+    api.kitchen.board({ state: 'active', page: 0, station: 'all' }, owner).tickets[0]!.currentTable,
+  ).toContain('Segunda');
+  send({ type: 'bill', split: true, id: tableId, version: 3 }, waiter);
+  expect(api.floor.plan(owner).tables.find((t) => t.id === tableId)?.splitRequested).toBe(true);
+  expect(() => send({ type: 'bill', split: true, id: b, version: 3 }, other)).toThrow();
+  editOrder(second.orderId!, 1, { type: 'state', state: 'cancelled' }, owner);
+  expect(api.floor.plan(owner).tables.every((t) => t.state !== 'free')).toBe(true);
+  const line = pageOf(o.id).batches[0]!.lines[0]!;
+  prep(
+    { type: 'cancel', lineId: line.id, version: 1, reason: 'Cancelación autorizada', deduct: false },
+    manager,
+  );
+  editOrder(o.id, o.version + 1, { type: 'state', state: 'cancelled' }, manager);
+  expect(api.floor.plan(owner).tables.every((t) => t.state === 'free')).toBe(true);
+  expect(db.prepare("SELECT count(*) n FROM audit_log WHERE action='floor.join'").get()?.n).toBe(1);
+  expect(db.prepare('SELECT count(*) n FROM local_order').get()?.n).toBe(2);
+});
+it('serializa cobros simultáneos de la misma subcuenta desde dos cajeros y dos procesos', async () => {
+  const o = preparedTable();
+  api.cash.split(
+    {
+      orderId: o.id,
+      version: o.version,
+      requestId: randomUUID(),
+      confirmed: true,
+      division: { mode: 'equal', count: 2 },
+    },
+    cashier,
+  );
+  const view = api.cash.checkout(o.id, owner),
+    users = [cashier, identity('cashier')],
+    terminals = api.cash.desk({}, owner).terminals;
+  const commands = users.map((user, i) => {
+    const sessionId = api.cash.execute(
+      { requestId: randomUUID(), action: { type: 'open', terminalId: terminals[i]!.id, opening: 0 } },
+      user,
+    ).sessionId;
+    return {
+      user,
+      cmd: {
+        requestId: randomUUID(),
+        action: {
+          type: 'cash',
+          orderId: o.id,
+          partId: view.parts[0]!.id,
+          sessionId,
+          version: view.order.version,
+          amount: 5800,
+          received: 5800,
+        },
+      },
+    };
+  });
+  const worker = join(dir, 'subaccount-worker.cjs');
+  buildSync({
+    platform: 'node',
+    format: 'cjs',
+    bundle: true,
+    outfile: worker,
+    stdin: {
+      resolveDir: resolve('.'),
+      contents: `
+    import {Connection} from './src/infrastructure/database/connection';
+    import {FoundationService} from './src/application/foundation-service';
+    const db=new Connection(process.argv[2]), service=new FoundationService(db,'test','test');
+    process.once('message',({user,cmd})=>{let result;try{service.cash.execute(cmd,user);result='ok';}catch(e){result=e.code;}finally{db.close();}process.send(result,()=>process.disconnect());});process.send('ready');`,
+    },
+  });
+  const workers = users.map(() =>
+    fork(worker, [path], {
+      execArgv: [],
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    }),
+  );
+  try {
+    await Promise.all(workers.map((w) => once(w, 'message')));
+    const done = workers.map((w) => once(w, 'exit')),
+      result = workers.map((w) => once(w, 'message'));
+    workers.forEach((w, i) => w.send(commands[i]!));
+    expect((await Promise.all(result)).map(([status]) => status).sort()).toEqual(['CONFLICT', 'ok']);
+    await Promise.all(done);
+    expect(api.cash.checkout(o.id, owner)).toMatchObject({
+      paid: 5800,
+      balance: 5800,
+      parts: [{ balance: 0 }, { balance: 5800 }],
+    });
+    expect(db.prepare('SELECT count(*) n FROM part_receipt').get()?.n).toBe(1);
+  } finally {
+    workers.forEach((w) => {
+      if (w.exitCode === null) w.kill();
+    });
+  }
+}, 20000);
+it('migra 11 a 12 con copia recuperable de un pedido, abono, cocina y comprobante históricos', async () => {
+  const o = preparedTable(),
+    terminalId = api.cash.desk({}, owner).terminals[0]!.id;
+  const sessionId = api.cash.execute(
+    { requestId: randomUUID(), action: { type: 'open', opening: 0, terminalId } },
+    owner,
+  ).sessionId;
+  let version = o.version;
+  for (const amount of [500, 11100])
+    api.cash.execute(
+      {
+        requestId: randomUUID(),
+        action: { type: 'cash', orderId: o.id, sessionId, amount, received: amount, version: version++ },
+      },
+      owner,
+    );
+  const historical = join(dir, 'alpha-3.sqlite'),
+    old = openDatabase(historical, migrations.slice(0, 11));
+  const tables = [
+    'app_user',
+    'cash_session',
+    'local_order',
+    'order_request',
+    'cash_request',
+    'cash_entry',
+    'receipt',
+    'receipt_payment',
+    'dining_area',
+    'dining_table',
+    'table_visit',
+    'prep_batch',
+    'prep_line',
+    'prep_event',
+  ];
+  // Populate only columns that existed in the archived schema, using actual POS fixtures.
+  old.prepare('ATTACH DATABASE ? AS fixture').run(path);
+  for (const t of tables) {
+    const columns = old
+      .prepare('PRAGMA main.table_info(' + t + ')')
+      .all()
+      .map((c) => String(c.name))
+      .join(',');
+    old.exec('INSERT INTO main.' + t + '(' + columns + ') SELECT ' + columns + ' FROM fixture.' + t);
+  }
+  old.exec('DETACH DATABASE fixture');
+  const historicalReceipt = old.prepare('SELECT * FROM receipt').get();
+  old.close();
+  const upgraded = await openAppDatabase(historical, migrations, dir, '0.4.0');
+  try {
+    const service = new FoundationService(upgraded, historical, '0.4.0');
+    expect(upgraded.prepare('SELECT * FROM receipt').get()).toEqual(historicalReceipt);
+    expect(service.cash.checkout(o.id, owner)).toMatchObject({ parts: [], balance: 0, paid: 11600 });
+    expect(
+      service.preparation.page({ orderId: o.id, page: 0, active: true }, owner).batches[0]!.lines[0]!.state,
+    ).toBe('waiting');
+    expect(upgraded.pragma('foreign_key_check')).toEqual([]);
+  } finally {
+    upgraded.close();
+  }
+  const backups = join(dir, 'backups', 'updates'),
+    f = readdirSync(backups).find((n) => n.endsWith('.sqlite'))!;
+  const restored = openDatabase(join(backups, f), migrations.slice(0, 11));
+  try {
+    expect(restored.prepare('SELECT * FROM receipt').get()).toEqual(historicalReceipt);
+    expect(restored.pragma('integrity_check', { simple: true })).toBe('ok');
+  } finally {
+    restored.close();
+  }
+});
+it('impide unir un servicio con movimientos previos aun si volvió al estado abierto', () => {
+  const o = preparedTable(),
+    sessionId = api.cash.execute(
+      {
+        requestId: randomUUID(),
+        action: { type: 'open', terminalId: api.cash.desk({}, owner).terminals[0]!.id, opening: 0 },
+      },
+      owner,
+    ).sessionId;
+  const original = randomUUID();
+  api.cash.execute(
+    {
+      requestId: original,
+      action: { type: 'cash', orderId: o.id, version: o.version, sessionId, amount: 500, received: 500 },
+    },
+    owner,
+  );
+  api.cash.execute(
+    {
+      requestId: randomUUID(),
+      action: { type: 'void', sessionId, version: 2, original, reason: 'Duplicado', confirmed: true },
+    },
+    owner,
+  );
+  const open = editOrder(o.id, api.orders.read(o.id, owner).version, { type: 'state', state: 'open' });
+  const peer = randomUUID();
+  send({ ...table, id: peer, name: 'Segunda' });
+  send({ ...seat(), id: peer });
+  expect(() =>
+    send({
+      type: 'join',
+      id: tableId,
+      destination: peer,
+      version: 2,
+      destinationVersion: 2,
+      sourceOrderVersion: open.version,
+      destinationOrderVersion: 0,
+      confirmed: true,
+    }),
+  ).toThrow('sin cobros');
+  expect(db.prepare('SELECT count(*) n FROM joined_service').get()?.n).toBe(0);
+  expect(api.cash.checkout(o.id, owner).entries).toHaveLength(2);
+});
 it('envía solo nuevas unidades y conserva originales, autorizaciones y correcciones de mostrador', () => {
   const id = randomUUID(),
     cook = identity('cook'),
@@ -653,8 +1068,7 @@ it('migra un servicio abierto del esquema 9 con respaldo y reabre los envíos co
   );
   for (const action of [area, table, seat()])
     previous.floor.write({ action, requestId: randomUUID() }, owner);
-  const prior = previous.floor.plan(owner),
-    id = prior.tables[0]!.orderId!;
+  const id=String(old.prepare('SELECT order_id FROM table_visit WHERE table_id=?').get(tableId)!.order_id);
   previous.catalog.saveCategory(
     { id: cat, name: 'Cocina', icon: '🌮', position: 0, active: true, version: 0 },
     owner.user.id,

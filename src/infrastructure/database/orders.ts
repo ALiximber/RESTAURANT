@@ -208,7 +208,7 @@ export class Orders {
           }
         }
         const totals=this.persist(order,now);
-        if (action.type==='state' && action.state==='cancelled') finishVisit(this.db,order.id,'cancelled',actor,now);
+        if (action.type==='state' && action.state==='cancelled') finishVisit(this.db,order.id,actor,now);
         const change = action.type === 'state' ? action.state : action.type;
         this.db
           .prepare(

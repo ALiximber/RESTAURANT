@@ -146,6 +146,7 @@ function Item({
           <label>
             Modificar artículo
             <select
+              disabled={busy}
               aria-label={'Operación para ' + line.snapshot.name}
               value={action}
               onChange={(e) => {
@@ -291,6 +292,8 @@ export function PrepPanel({
       return false;
     } finally {
       try {
+        const latestPage=unwrap(await desktop().prepPage({orderId:order?.id,page,active}));
+        if(mounted.current){setData(latestPage);setReadError('');}
         if (order && onOrder) {
           const latest = unwrap(await desktop().getOrder(order.id));
           if (mounted.current) onOrder(latest);

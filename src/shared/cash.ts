@@ -4,7 +4,7 @@ const id = z.string().uuid();
 const cents = z.number().int().min(0).max(999999999999);
 const version = z.number().int().positive();
 const reason = z.string().trim().min(1).max(200);
-const payment = { sessionId: id, orderId: id, version, amount: cents };
+const payment = { sessionId: id, orderId: id, partId:id.optional(), version, amount: cents };
 const actions = z.discriminatedUnion('type', [
   z.object({ type: z.literal('open'), terminalId: id, opening: cents }).strict(),
   z.object({ type: z.literal('cash'), ...payment, received: cents }).strict(),
@@ -111,6 +111,7 @@ export interface Desk {
   closure: CloseRecord | null;
 }
 export interface Checkout {
+  parts: import('./split').Subaccount[];
   receiptId:string|null;
   order: Order;
   paid: number;

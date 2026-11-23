@@ -1,5 +1,17 @@
 ﻿# Arquitectura
 
+## División y cierre de servicio en el esquema 12
+
+La apertura de una base anterior pasa por el respaldo de SQLite con SHA-256, comprobación de integridad y claves foráneas. La migración 012 agrega asignaciones, vínculos y comprobantes individuales. Conserva los folios, el diario de caja, los tickets y los lotes de preparación existentes.
+
+`split_plan` fija el modo y la solicitud confirmada. `split_part` conserva cantidades, variantes, extras, precios e impuestos por tasa. Para repartir una línea, el dominio usa el importe ya calculado por el POS con el descuento vigente. Distribuye base neta, impuesto y descuento en proporción a las cantidades mediante diferencias de sumas acumuladas enteras. Para partes iguales reparte el residuo del total a partir de la primera persona y distribuye los impuestos entre los importes aún disponibles. La suma de cada columna debe coincidir con el pedido. Una promoción ya reflejada en precio o descuento se conserva como tal. El POS admite un descuento porcentual por pedido y precios por variante y complemento.
+
+El proceso principal valida el permiso de caja, la versión del folio, la ocupación y la ausencia de movimientos históricos. Una anulación previa también impide dividir. Las tablas de asignación son inmutables. La operación usa `BEGIN IMMEDIATE`, una clave de solicitud, su contenido y el actor. `split_entry` vincula un asiento existente con una sola subcuenta. El saldo incluye movimientos compensatorios con su signo. Una devolución reabre únicamente el saldo que corresponda y preserva el comprobante anterior.
+
+Al liquidar la subcuenta, `part_receipt` fija el desglose, la mesa, los pagos netos vigentes y el responsable. La vista `receipt_document` unifica la consulta para la cola de impresión. Los reportes económicos siguen reconociendo una venta por pedido y los métodos de pago proceden del diario original. El esquema conserva las correcciones y liquidaciones posteriores. El propietario y gerencia supervisan todos los comprobantes, y cada cajero puede recuperar los de su autoría.
+
+Una unión enlaza dos visitas a `joined_service`. Se comprueban las versiones de mesas y pedidos bajo la misma transacción. Cocina conserva el origen de cada envío y consulta su destino actual. Ambas visitas terminan juntas cuando cada folio está pagado o cancelado y cada línea de preparación está entregada o cancelada. Esa comprobación se ejecuta también al entregar la última línea después del pago. Un reembolso posterior a la liberación conserva la visita histórica. OperationGate protege la confirmación de la división, las escrituras del plano, los cobros y la preparación.
+
 ## Cocina digital en el esquema 11
 
 La preparación sigue teniendo una sola fuente de verdad en `prep_batch`, `prep_line` y `prep_event`. El servicio `Kitchen` consulta SQLite en una transacción de lectura. Filtra líneas por estación y estado antes de paginar las tarjetas. Los contadores de unidades corresponden a la comanda completa. La ubicación y el mesero reflejan la ocupación vinculada al pedido. El origen se conserva en la cabecera del envío.
@@ -28,7 +40,7 @@ La migración 009 añade áreas, mesas, ocupaciones, traslados, permisos y clave
 
 El servicio `Floor` valida el permiso, la versión y el estado dentro de la operación de escritura. Los cambios, la auditoría y la clave de solicitud se confirman en una transacción SQLite inmediata. Un índice único parcial permite una ocupación abierta por mesa. Un pedido solo puede estar vinculado a una visita. Los nombres normalizados son únicos dentro del área. Una posición ordinal persistida organiza la cuadrícula.
 
-`Orders.createOpen` inicializa tanto pedidos de mesa como de mostrador. La autorización del mesero utiliza la asignación vigente y conserva el autor original del pedido. El total mostrado proviene del POS. La solicitud de cuenta se guarda en la visita. Un pago final o una cancelación autorizada cierra la visita dentro de su propia transacción. Un reembolso posterior conserva la visita cerrada. OperationGate incluye las escrituras del plano y bloquea la actualización con mesas ocupadas, incluso cuando el pedido está suspendido.
+`Orders.createOpen` inicializa tanto pedidos de mesa como de mostrador. La autorización del mesero utiliza la asignación vigente y conserva el autor original del pedido. El total mostrado proviene del POS. La solicitud de cuenta se guarda en la visita. El esquema 12 condiciona el cierre de la visita a la resolución de la preparación y del servicio unido. Un reembolso posterior conserva la visita cerrada. OperationGate incluye las escrituras del plano y bloquea la actualización con mesas ocupadas, incluso cuando el pedido está suspendido.
 
 El traslado valida ambas versiones, la capacidad, el estado del pedido y la ausencia de movimientos financieros. La visita conserva su hora de apertura, mesero, comensales y folio. El historial inmutable identifica origen y destino, sus nombres, el responsable y la hora. Las reasignaciones quedan en auditoría y la baja de mesas es lógica.
 
@@ -97,4 +109,4 @@ El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exig
 
 ## Evolución pendiente
 
-No hay LAN, consumidor de outbox, sincronización cloud, impresión, licencias ni restauración general. LAN requerirá TLS, emparejamiento y autorización por dispositivo. Finanzas requerirán idempotencia, snapshots inmutables y conciliación explícita; nunca last-write-wins para pagos.
+Siguen pendientes LAN, el consumidor de outbox, la sincronización cloud, las licencias y la restauración general. LAN requerirá TLS, emparejamiento y autorización por dispositivo.

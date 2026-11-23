@@ -19,6 +19,7 @@ import type { Order } from '../../shared/orders';
 import type { Connection } from './connection';
 import { finishVisit } from './floor';
 import { captureReceipt } from './receipt-capture';
+import { splitOrder,subaccounts,applyPart } from './split-billing';
 import { Orders } from './orders';
 
 const sessionSql = `SELECT s.id,s.terminal_id terminalId,t.name terminal,s.employee_id employeeId,s.employee_name employee,
@@ -39,6 +40,7 @@ export class CashRepository {
     private db: Connection,
     private orders: Orders,
   ) {}
+  split(input:unknown,actor:Identity){splitOrder(this.db,this.orders,input,actor);}
   maintenanceBlocker() {
     return this.db.prepare('SELECT 1 FROM cash_session WHERE closed IS NULL LIMIT 1').get()
       ? 'Cierra las sesiones de caja antes de actualizar.'
@@ -148,8 +150,9 @@ export class CashRepository {
           .prepare(entrySql + ' WHERE e.order_id=? ORDER BY e.rowid')
           .all(id) as unknown as CashEntry[];
         const receipt = this.db.prepare("SELECT id FROM receipt WHERE order_id=? AND kind IN ('sale','settlement') AND (? OR actor=?) ORDER BY rowid DESC LIMIT 1").get(id, Number(actor.permissions.includes('cash.supervise')), actor.user.id);
-        if(order.state==='paid' && !receipt) throw new AppError('FORBIDDEN','Venta de otra cuenta.');
-        return { receiptId:receipt?String(receipt.id):null,order, paid, balance: order.total - paid, entries, active: this.sessions(actor, 0, true) };
+        const parts=subaccounts(this.db,id,actor);
+        if(order.state==='paid' && !receipt && !parts.some(p=>p.receipts.length)) throw new AppError('FORBIDDEN','Venta de otra cuenta.');
+        return { parts,receiptId:receipt?String(receipt.id):null,order, paid, balance: order.total - paid, entries, active: this.sessions(actor, 0, true) };
       })
       .immediate();
   }
@@ -168,6 +171,11 @@ export class CashRepository {
       (a.amount === 0 && !(order.total === 0 && a.type === 'cash' && a.received === 0))
     )
       conflict('El importe aplicado debe ser positivo y no exceder el saldo.');
+    const plan=this.db.prepare('SELECT 1 FROM split_plan WHERE order_id=?').get(order.id);
+    if(plan || a.partId){
+      const part=this.db.prepare('SELECT balance FROM part_balance WHERE id=? AND order_id=?').get(a.partId??'',order.id);
+      if(!part || a.amount>Number(part.balance)) conflict('Selecciona una subcuenta con saldo suficiente.');
+    }
     if (a.type === 'cash' && a.received < a.amount) conflict('El efectivo recibido es insuficiente.');
     return { order, balance: balance - a.amount };
   }
@@ -236,8 +244,9 @@ export class CashRepository {
             'reference' in a ? a.reference : '',
             '',
           );
+          if(a.partId) applyPart(this.db,order,a.partId,cmd.requestId,actor,now);
           this.setBalance(order, s.id, balance, now);
-          if (balance===0 && order.serviceTable) finishVisit(this.db,order.id,'paid',actor,now);
+          if (balance===0 && order.serviceTable) finishVisit(this.db,order.id,actor,now);
         } else if (a.type === 'income' || a.type === 'withdrawal') {
           insert.run(
             ...head,
@@ -287,6 +296,7 @@ export class CashRepository {
             '',
             a.reason,
           );
+          this.db.prepare('INSERT INTO split_entry SELECT ?,part_id FROM split_entry WHERE entry_id=?').run(cmd.requestId,original.id);
         }
         if ('orderId' in a || a.type === 'void' || a.type === 'refund') captureReceipt(this.db,cmd.requestId);
         const summary = this.summary(s);

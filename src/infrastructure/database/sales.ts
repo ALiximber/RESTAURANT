@@ -10,7 +10,7 @@ export function requireSales(actor: Identity) {
 }
 const cols = `r.id,r.order_id orderId,r.folio,r.kind,r.issued,r.employee,r.amount,r.original,EXISTS(SELECT 1 FROM receipt c WHERE c.original=r.id AND c.kind IN ('refund','void')) affected`;
 export const jobCols =
-  'id,receipt_id receiptId,previous,printer,paper,copies,copy,attempt,status,error,created,employee';
+  'id,coalesce(receipt_id,part_receipt_id) receiptId,previous,printer,paper,copies,copy,attempt,status,error,created,employee';
 const scope = '(? OR r.actor=?)';
 function scopeArgs(actor: Identity) {
   return [Number(actor.permissions.includes('cash.supervise')), actor.user.id];
@@ -111,7 +111,7 @@ export class Sales {
       .prepare(
         'SELECT ' +
           cols +
-          ',r.body,l.image logo,s.paper FROM receipt r LEFT JOIN receipt_logo l ON l.id=r.logo CROSS JOIN receipt_settings s WHERE r.id=? AND ' +
+          ',r.body,l.image logo,s.paper FROM receipt_document r LEFT JOIN receipt_logo l ON l.id=r.logo CROSS JOIN receipt_settings s WHERE r.id=? AND ' +
           scope,
       )
       .get(z.string().uuid().parse(id), ...scopeArgs(actor));
@@ -119,14 +119,14 @@ export class Sales {
     const related = this.db
       .prepare(
         'SELECT ' +
-          cols +
-          ' FROM receipt r WHERE r.order_id=? AND r.id<>? AND ' +
+          cols + ",json_extract(r.body,'$.part') partLabel" +
+          ' FROM receipt_document r WHERE r.order_id=? AND r.id<>? AND ' +
           scope +
-          ' ORDER BY r.rowid DESC LIMIT 25',
+          ' ORDER BY r.issued DESC,r.id LIMIT 100',
       )
       .all(row.orderId!, row.id!, ...scopeArgs(actor));
     const jobs = this.db
-      .prepare('SELECT ' + jobCols + ' FROM print_job WHERE receipt_id=? ORDER BY rowid DESC LIMIT 20')
+      .prepare('SELECT ' + jobCols + ' FROM print_job WHERE coalesce(receipt_id,part_receipt_id)=? ORDER BY rowid DESC LIMIT 20')
       .all(row.id!);
     return { ...row, related, jobs, body: JSON.parse(String(row.body)) } as unknown as ReceiptDetail;
   }

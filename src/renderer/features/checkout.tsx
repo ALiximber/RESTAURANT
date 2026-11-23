@@ -10,16 +10,18 @@ import { Notification } from '../components/ui/notification';
 import { desktop, unwrap } from '../lib/api';
 import { currency, decimal, folio, message, preview, useCashMutation, EntryList } from './cash-common';
 import './cash.css';
-import {ReceiptPanel} from './receipts';
+import { SplitEditor } from './split-editor';
+import { ReceiptPanel } from './receipts';
 
 export function CheckoutDialog({
   id,
   close,
-  onOrder,newSale,
+  onOrder,
+  newSale,
 }: {
   id: string;
   close: () => void;
-  newSale:()=>void;
+  newSale: () => void;
   onOrder: (o: Order) => void;
 }) {
   const [view, setView] = useState<Checkout | null>(null),
@@ -33,6 +35,8 @@ export function CheckoutDialog({
     [received, setReceived] = useState(''),
     [ref, setRef] = useState(''),
     [external, setExternal] = useState(false);
+  const [chosen, choose] = useState('');
+  const part = view?.parts.find((p) => p.id === chosen);
   const mutation = useCashMutation();
   useEffect(() => {
     let live = true;
@@ -48,7 +52,9 @@ export function CheckoutDialog({
         setSession(
           (s) => v.order.cashSessionId ?? (v.active.some((a) => a.id === s) ? s : (v.active[0]?.id ?? '')),
         );
-        setAmount(decimal(v.balance));
+        setAmount(
+          decimal(v.parts.length ? (v.parts.find((p) => p.id === chosen)?.balance ?? 0) : v.balance),
+        );
         setReceived('');
         setExternal(false);
         setRef('');
@@ -65,7 +71,7 @@ export function CheckoutDialog({
     return () => {
       live = false;
     };
-  }, [id, revision, onOrder]);
+  }, [id, revision, onOrder, chosen]);
   const applied = preview(amount),
     tender = preview(received),
     change = applied !== null && tender !== null && tender >= applied ? tender - applied : null;
@@ -114,6 +120,59 @@ export function CheckoutDialog({
                   </div>
                 ))}
               </dl>
+              {view.order.serviceTable &&
+                view.order.state === 'pending' &&
+                !view.parts.length &&
+                !view.entries.length && (
+                  <SplitEditor order={view.order} saved={() => reload((n) => n + 1)} />
+                )}
+              {view.parts.length > 0 && (
+                <div className="split-accounts">
+                  <h3>Subcuentas</h3>
+                  {view.parts.map((p) => (
+                    <Button
+                      variant={p.id === chosen ? 'default' : 'outline'}
+                      key={p.id}
+                      disabled={loading || mutation.busy}
+                      aria-pressed={p.id === chosen}
+                      onClick={() => choose(p.id)}
+                    >
+                      Subcuenta {p.number} · {p.balance ? currency(p.balance) + ' pendiente' : 'Liquidada'}
+                    </Button>
+                  ))}
+                  {part && (
+                    <section>
+                      <h4>
+                        Subcuenta {part.number} · {currency(part.total)}
+                      </h4>
+                      {part.lines.length ? (
+                        part.lines.map((l) => (
+                          <p key={l.id}>
+                            {l.quantity} ×{' '}
+                            {[l.name, l.variant?.name, ...l.extras.map((e) => e.name)]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        ))
+                      ) : (
+                        <p>Parte igual del consumo</p>
+                      )}
+                      <p>
+                        Pagado {currency(part.paid)} · Saldo {currency(part.balance)}
+                      </p>
+                      {!!part.entries.length && (
+                        <details>
+                          <summary>Movimientos de subcuenta</summary>
+                          <EntryList entries={view.entries.filter((e) => part.entries.includes(e.id))} />
+                        </details>
+                      )}
+                      {part.receipts.map((r) => (
+                        <ReceiptPanel key={r} id={r} />
+                      ))}
+                    </section>
+                  )}
+                </div>
+              )}
               {view.entries.length > 0 && (
                 <details>
                   <summary>Pagos y correcciones ({view.entries.length})</summary>
@@ -122,9 +181,15 @@ export function CheckoutDialog({
               )}
             </section>
             {view.order.state === 'paid' ? (
-              <section><h3>Venta registrada correctamente</h3><strong>Pedido pagado</strong>{view.receiptId&&<ReceiptPanel id={view.receiptId}/>}<Button onClick={newSale}>Nueva venta</Button></section>
+              <section>
+                <h3>Venta registrada correctamente</h3>
+                <strong>Pedido pagado</strong>
+                {view.receiptId && <ReceiptPanel id={view.receiptId} />}
+                <Button onClick={newSale}>Nueva venta</Button>
+              </section>
             ) : (
               view.order.state === 'pending' &&
+              (!view.parts.length || (part && part.balance > 0)) &&
               (!eligible.length ? (
                 <p>
                   {view.order.cashSessionId
@@ -141,6 +206,7 @@ export function CheckoutDialog({
                       () => {
                         const base = {
                           orderId: id,
+                          ...(part ? { partId: part.id } : {}),
                           sessionId: session,
                           version: view.order.version,
                           amount: parsePesos(amount),
@@ -238,7 +304,11 @@ export function CheckoutDialog({
           </div>
         )}
         <div className="pos-actions">
-          <Button variant="outline" disabled={mutation.busy || loading} onClick={() => reload((n) => n + 1)}>
+          <Button
+            variant="outline"
+            disabled={mutation.busy || loading}
+            onClick={() => reload((n) => n + 1)}
+          >
             Actualizar saldo
           </Button>
           <Button variant="ghost" disabled={mutation.busy} onClick={close}>

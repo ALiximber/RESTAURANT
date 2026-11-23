@@ -31,7 +31,7 @@ export class PrintQueue {
       settings: this.sales.settings(),
       jobs: this.db
         .prepare(
-          'SELECT ' + jobCols + ' FROM print_job WHERE receipt_id IS NULL ORDER BY rowid DESC LIMIT 10',
+          'SELECT ' + jobCols + ' FROM print_job WHERE coalesce(receipt_id,part_receipt_id) IS NULL ORDER BY rowid DESC LIMIT 10',
         )
         .all() as unknown as PrintJob[],
     };
@@ -86,8 +86,8 @@ export class PrintQueue {
     const q = jobSchema.parse(input);
     return this.db
       .transaction(() => {
-        if (q.receiptId) this.sales.detail(q.receiptId, actor);
-        else requirePrinterOwner(actor);
+        const doc=q.receiptId?this.sales.detail(q.receiptId,actor):null;
+        if(!doc) requirePrinterOwner(actor);
         const digest = createHash('sha256').update(JSON.stringify(q)).digest('hex');
         const prior = this.db.prepare('SELECT actor,digest FROM print_job WHERE id=?').get(q.id);
         if (prior) {
@@ -96,7 +96,7 @@ export class PrintQueue {
           return q.id;
         }
         const latest = this.db
-          .prepare('SELECT * FROM print_job WHERE receipt_id IS ? ORDER BY rowid DESC LIMIT 1')
+          .prepare('SELECT * FROM print_job WHERE coalesce(receipt_id,part_receipt_id) IS ? ORDER BY rowid DESC LIMIT 1')
           .get(q.receiptId);
         if ((latest?.id ?? null) !== q.last || latest?.status === 'sending' || latest?.status === 'pending')
           conflict('Consulta el estado del último trabajo antes de imprimir.');
@@ -111,10 +111,10 @@ export class PrintQueue {
           now = new Date().toISOString(),
           copy = Boolean(q.copy || latest || q.copies > 1);
         this.db
-          .prepare("INSERT INTO print_job VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending','',?)")
+          .prepare("INSERT INTO print_job(id,receipt_id,previous,actor,employee,created,updated,printer,paper,copies,copy,attempt,status,error,digest,part_receipt_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending','',?,?)")
           .run(
             q.id,
-            q.receiptId,
+            doc?.kind==='part'?null:q.receiptId,
             q.previous,
             actor.user.id,
             actor.user.displayName,
@@ -125,7 +125,7 @@ export class PrintQueue {
             q.copies,
             +copy,
             Number(latest?.attempt ?? 0) + 1,
-            digest,
+            digest,doc?.kind==='part'?q.receiptId:null,
           );
         this.audit(
           !q.receiptId ? 'receipt.test' : copy ? 'receipt.reprint' : 'receipt.print',
@@ -164,7 +164,7 @@ export class PrintQueue {
   }
   document(id: string) {
     const r = this.db
-      .prepare('SELECT r.*,l.image logo FROM receipt r LEFT JOIN receipt_logo l ON l.id=r.logo WHERE r.id=?')
+      .prepare('SELECT r.*,l.image logo FROM receipt_document r LEFT JOIN receipt_logo l ON l.id=r.logo WHERE r.id=?')
       .get(id)!;
     return {
       ...r,

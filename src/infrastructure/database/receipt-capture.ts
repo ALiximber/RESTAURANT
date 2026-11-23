@@ -114,6 +114,10 @@ export function captureReceipt(db: Connection, eventId: string, legacy = false) 
     legacy,
     itemsKnown,
   };
+  if(!legacy && (kind==='refund' || kind==='void')){
+    const part=db.prepare("SELECT p.number,v.area_name,v.table_name FROM split_entry s JOIN split_part p ON p.id=s.part_id JOIN table_visit v ON v.order_id=p.order_id WHERE s.entry_id=?").get(eventId);
+    if(part){body.part='Subcuenta '+part.number;body.table=part.area_name+' · '+part.table_name;}
+  }
   const id = randomUUID();
   db.prepare(
     'INSERT INTO receipt(id,order_id,folio,event_id,original,kind,issued,actor,employee,amount,recognized,body,logo) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -134,7 +138,7 @@ export function captureReceipt(db: Connection, eventId: string, legacy = false) 
   );
   for (const p of payments) db.prepare('INSERT INTO receipt_payment VALUES(?,?,?)').run(id, p.id, p.method);
   if (!legacy && settings.automatic)
-    db.prepare("INSERT INTO print_job VALUES(?,?,NULL,?,?,?,?,?,?,1,0,1,'pending','','auto')").run(
+    db.prepare("INSERT INTO print_job(id,receipt_id,previous,actor,employee,created,updated,printer,paper,copies,copy,attempt,status,error,digest) VALUES(?,?,NULL,?,?,?,?,?,?,1,0,1,'pending','','auto')").run(
       randomUUID(),
       id,
       row.actor!,

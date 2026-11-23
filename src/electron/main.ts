@@ -54,13 +54,13 @@ else {
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 11 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 12 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
     const devices=printerDevices(()=>mainWindow);
     const api = new LocalApi(auth, service, updates.service,devices);
-    const mutations: readonly string[] = [IPC.kdsAlerts,IPC.kdsConfigure,IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const mutations: readonly string[] = [IPC.kdsAlerts,IPC.kdsConfigure,IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.splitBill,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
     let kitchenWindow:BrowserWindow|undefined;
     function trustedWindow(contents:Electron.WebContents|null){return !!contents && (contents===mainWindow?.webContents || contents===kitchenWindow?.webContents) && isTrustedSender(contents.getURL(),rendererUrl,true);}

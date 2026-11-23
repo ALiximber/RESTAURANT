@@ -2,8 +2,9 @@ import { z } from 'zod';
 import type { Line } from './orders';
 import type { Method } from './cash';
 export const receiptKinds = ['sale', 'settlement', 'refund', 'void'] as const;
-export type ReceiptKind = (typeof receiptKinds)[number];
+export type ReceiptKind = (typeof receiptKinds)[number] | 'part';
 export const receiptNames: Record<ReceiptKind, string> = {
+  part: 'Comprobante de subcuenta',
   sale: 'Venta pagada',
   settlement: 'Saldo liquidado',
   refund: 'Devolución',
@@ -60,6 +61,8 @@ export interface Tender {
   changeDue: number | null;
 }
 export interface ReceiptBody {
+  part?: string;
+  table?: string;
   store: string;
   address: string;
   phone: string;
@@ -78,6 +81,7 @@ export interface ReceiptBody {
   itemsKnown: boolean;
 }
 export interface SaleRow {
+  partLabel?:string|null;
   id: string;
   orderId: string;
   folio: number;

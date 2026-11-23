@@ -1,6 +1,15 @@
 ﻿# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.3** incorpora una pantalla de cocina local conectada al POS y al servicio por mesa.
+Aplicación local para restaurantes de México. La versión de desarrollo **0.4.0** integra mesas, comandas, cocina, división de cuentas y caja en un solo equipo Windows.
+
+## Entrega 4.4 · dividir y cobrar una mesa
+
+1. Prepara el folio para cobro. En **Cobrar pedido** puedes cobrar el total o abrir **Dividir cuenta** antes del primer movimiento financiero. El mesero puede solicitar la división desde su mesa.
+2. Elige entre 2 y 32 subcuentas. **Partes iguales** asigna los centavos sobrantes en orden. **Por productos** permite repartir las unidades de una línea entre varias personas. Revisa el total de cada persona antes de pulsar **Confirmar división**. Las asignaciones quedan fijas.
+3. Selecciona una subcuenta y aplica el importe con efectivo, tarjeta externa confirmada o transferencia. Para un pago mixto registra un abono por cada medio. Cada subcuenta muestra su saldo, sus movimientos y los comprobantes de liquidación. El historial de la venta permite recuperar e imprimir copias.
+4. Desde **Mesas**, gerencia y propietario pueden trasladar un servicio abierto a una mesa disponible o unir dos servicios abiertos sin movimientos. La unión mantiene ocupadas ambas mesas y conserva dos folios independientes. Caja liquida cada folio por separado. Para liberar las mesas deben terminar todos los folios y todas sus comandas.
+
+Las pruebas usan perfiles temporales. [Resultados y evidencia de Windows](TESTING.md)
 
 ## Entrega 4.3 · cocina digital
 
@@ -28,7 +37,7 @@ El cocinero trabaja con cantidades, productos e instrucciones. El cajero utiliza
 1. Configura el establecimiento y registra al menos un empleado activo con rol **Mesero**. En **Mesas → Administrar plano**, el propietario o gerente crea las áreas y asigna a cada mesa su nombre, capacidad y posición en la cuadrícula. Se pueden reorganizar y desactivar áreas y mesas.
 2. Vuelve al servicio, selecciona una mesa disponible, indica los comensales y confirma el mesero. Para continuar un pedido abierto de mostrador, introduce su folio en **Vincular pedido abierto de mostrador**.
 3. Selecciona la mesa ocupada y pulsa **Abrir pedido en POS**. Los artículos se guardan en el mismo folio. Tras reiniciar, el mesero puede volver a su mesa desde el plano.
-4. **Confirmar solicitud de cuenta** marca la mesa para atención. Para cobrar, prepara el pedido en el POS y usa la caja habitual. Un abono conserva la ocupación. El pago final o la cancelación autorizada libera la mesa.
+4. **Confirmar solicitud de cuenta** marca la mesa para atención. Para cobrar, prepara el pedido en el POS y usa la caja habitual. Un abono conserva la ocupación. La mesa se libera tras la liquidación o cancelación autorizada y la resolución de sus comandas. En una unión se revisan ambos folios.
 5. El propietario y el gerente pueden reasignar al mesero y trasladar el servicio abierto a una mesa libre con capacidad suficiente, antes de solicitar la cuenta o registrar pagos. El traslado conserva los artículos, el folio y la hora de apertura.
 
 El paquete histórico de la 4.1 y su instalador se encuentran en `artifacts/floor-41-windows/`. Los resultados están en [TESTING.md](TESTING.md).
@@ -97,7 +106,7 @@ npm.cmd run dist:win
 npm.cmd run test:packaged
 ```
 
-Instalador de revisión 3.4 en `artifacts/receipt-34-windows/MesaCloud-Local-0.3.0-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
+Instalador de revisión 4.4 en [MesaCloud Local 0.4.0](artifacts/restaurant-44-review/MesaCloud-Local-0.4.0-Setup.exe). Instalador histórico 3.4 en `artifacts/receipt-34-windows/MesaCloud-Local-0.3.0-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
 
 ## Datos y acceso
 
@@ -119,6 +128,6 @@ El renderer no hace peticiones remotas ni abre puertos. Vite escucha en loopback
 - [Instalación](docs/INSTALLATION.md) y [seguridad](docs/SECURITY.md)
 - [Plan por fases](ROADMAP.md) y [cambios](CHANGELOG.md)
 
-KDS, inventario, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
+Inventario, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
 
 Código privado, sin licencia de redistribución. Revisar licencias y requisitos de distribución antes de comercializar.

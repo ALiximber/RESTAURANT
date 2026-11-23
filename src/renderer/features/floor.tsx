@@ -198,6 +198,9 @@ function Service({
     [link, setLink] = useState('');
   const [targetId, setTarget] = useState('');
   const destinations = plan.tables.filter((row) => row.state === 'free' && row.capacity >= (t.guests ?? 0));
+  const [peerId, setPeer] = useState('');
+  const peers = plan.tables.filter((row) => row.id !== t.id && row.movable);
+  const peer = peers.find((row) => row.id === peerId);
   const target = destinations.find((row) => row.id === targetId);
   function occupy(e: FormEvent) {
     e.preventDefault();
@@ -211,7 +214,12 @@ function Service({
     });
   }
   const selectWaiter = (
-    <SelectField label="Mesero asignado" required value={waiter} onChange={(e) => setWaiter(e.target.value)}>
+    <SelectField
+      label="Mesero asignado"
+      required
+      value={waiter}
+      onChange={(e) => setWaiter(e.target.value)}
+    >
       {plan.waiters.map((w) => (
         <option key={w.id} value={w.id}>
           {w.name}
@@ -262,7 +270,58 @@ function Service({
           {folio(t.folio)} · {currency(t.total ?? 0)}
         </p>
       )}
-      {t.orderId&&<OrderKitchenSummary key={t.orderId} orderId={t.orderId}/>}
+      {t.joined && <p>Servicio unido con {t.joined}. Ambas mesas se liberan al terminar el servicio.</p>}
+      {t.splitRequested && !t.parts?.length && <p>División solicitada a caja</p>}
+      {t.parts?.map((p) => (
+        <p key={p.number}>
+          Subcuenta {p.number} · {p.balance ? currency(p.balance) + ' pendiente' : 'Liquidada'}
+        </p>
+      ))}
+      {serve && t.canRequestSplit && (
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => submit({ type: 'bill', id: t.id, version: t.version, split: true })}
+        >
+          Solicitar división a caja
+        </Button>
+      )}
+      {t.movable && peers.length > 0 && (
+        <details>
+          <summary>Unir servicios de mesa</summary>
+          <SelectField label="Mesa para unir" value={peerId} onChange={(e) => setPeer(e.target.value)}>
+            <option value="">Seleccionar mesa ocupada</option>
+            {peers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {plan.areas.find((a) => a.id === p.areaId)?.name} · {p.name} · {folio(p.folio!)}
+              </option>
+            ))}
+          </SelectField>
+          <p>
+            Los dos folios conservan sus consumos y se cobran por separado. Las mesas permanecerán juntas
+            hasta concluir ambos servicios.
+          </p>
+          <Button
+            disabled={busy || !peer}
+            onClick={() =>
+              peer &&
+              submit({
+                type: 'join',
+                id: t.id,
+                version: t.version,
+                destination: peer.id,
+                destinationVersion: peer.version,
+                sourceOrderVersion: t.orderVersion!,
+                destinationOrderVersion: peer.orderVersion!,
+                confirmed: true,
+              })
+            }
+          >
+            Confirmar unión
+          </Button>
+        </details>
+      )}
+      {t.orderId && <OrderKitchenSummary key={t.orderId} orderId={t.orderId} />}
       {t.orderId && (
         <Button busy={busy} onClick={() => openPos(t.orderId!)}>
           Abrir pedido en POS
@@ -473,6 +532,9 @@ export function FloorPage({ identity, onOrder }: { identity: Identity; onOrder: 
                         {t.active ? tableStates[t.state] : 'Inactiva'}
                       </span>
                       <strong>{t.name}</strong>
+                      {t.joined && <span>Unida con {t.joined}</span>}
+                      {t.splitRequested && !t.parts?.length && <span>División solicitada</span>}
+                      {!!t.parts?.length && <span>Subcuentas liquidadas {t.parts.filter(p=>p.balance===0).length} / {t.parts.length}</span>}
                       <span>
                         <Armchair size={17} />
                         {t.guests !== null

@@ -116,7 +116,7 @@ export function SalesPage({ zone }: { zone: string }) {
             onChange={(e) => filter({ kind: (e.target.value as SalesQuery['kind']) || undefined })}
           >
             <option value="">Todos</option>
-            {Object.entries({ ...receiptNames, affected: 'Venta con corrección' }).map(([k, v]) => (
+            {Object.entries({ ...receiptNames, affected: 'Venta con corrección' }).filter(([k])=>k!=='part').map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>

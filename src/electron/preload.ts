@@ -22,6 +22,7 @@ const api: DesktopApi = Object.freeze({
   printReceipt:(input:Parameters<DesktopApi['printReceipt']>[0])=>ipcRenderer.invoke(IPC.printReceipt,input),
   cashDesk:(input:Parameters<DesktopApi['cashDesk']>[0])=>ipcRenderer.invoke(IPC.cashDesk,input),
   checkout:(id:string)=>ipcRenderer.invoke(IPC.checkout,id),
+  splitBill:(input:Parameters<DesktopApi['splitBill']>[0])=>ipcRenderer.invoke(IPC.splitBill,input),
   cashWrite:(input:Parameters<DesktopApi['cashWrite']>[0])=>ipcRenderer.invoke(IPC.cashWrite,input),
   posCatalog: (input:Parameters<DesktopApi['posCatalog']>[0])=>ipcRenderer.invoke(IPC.posCatalog,input),
   orderHistory: (input:Parameters<DesktopApi['orderHistory']>[0])=>ipcRenderer.invoke(IPC.orderHistory,input),

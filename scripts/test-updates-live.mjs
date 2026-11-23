@@ -42,7 +42,7 @@ async function authenticate(initial = false) {
   const result = await page.evaluate(initial => initial
     ? window.mesaCloud.bootstrap({ displayName: 'Update Test Owner', username: 'test.owner', password: 'Update-local-test-2026!' })
     : window.mesaCloud.login({ username: 'test.owner', password: 'Update-local-test-2026!' }), initial);
-  assert.equal(result.ok, true); await page.reload(); await page.getByRole('heading', { name: /Un buen servicio|Bienvenido a/ }).waitFor();
+  assert.equal(result.ok, true); await page.reload(); await page.getByRole('heading', { name: /Un buen servicio|Bienvenido a|Operación de/ }).waitFor();
 }
 try {
   server = createServer(async (request, response) => {
@@ -117,7 +117,7 @@ try {
   await launch(); await authenticate();
   assert.equal((await state()).currentVersion, '0.2.1-test.2');
   const after = (await page.evaluate(() => window.mesaCloud.getStatus())).data;
-  assert.equal(after.schemaVersion, 11);
+  assert.equal(after.schemaVersion, 12);
   record(`Migración de esquema ${before.schemaVersion} a ${after.schemaVersion} con PATH limitado a System32.`);
   assert.equal(after.installationId, before.installationId); assert.deepEqual(after.restaurant, before.restaurant);
   assert.ok((await readdir(join(profile, 'backups', 'updates'))).some(file => file.endsWith('.sqlite.json')));

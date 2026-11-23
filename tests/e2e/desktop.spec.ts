@@ -696,8 +696,8 @@ test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tr
   expect(denied).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 });
 
-async function openSol(page:Page){
-  return page.evaluate(async () => {
+async function openSol(page:Page,guests=2){
+  return page.evaluate(async (guests) => {
     const api = window.mesaCloud!,
       areaId = crypto.randomUUID(),
       id = crypto.randomUUID(),
@@ -717,7 +717,7 @@ async function openSol(page:Page){
         version: 0,
         areaId,
       },
-      { type: 'open', id, version: 1, guests: 2, waiterId, folio: null },
+      { type: 'open', id, version: 1, guests, waiterId, folio: null },
     ] as const;
     for (const action of actions) {
       const r = await api.floorWrite({ requestId: crypto.randomUUID(), action });
@@ -726,7 +726,7 @@ async function openSol(page:Page){
     const r = await api.floorPlan();
     if (!r.ok) throw Error(r.error.message);
     return r.data.tables[0]!.orderId!;
-  });
+  },guests);
 }
 
 test('envía dos comandas de mesa offline y recupera preparación y cobro tras cierre forzado', async ({}, info) => {
@@ -757,6 +757,7 @@ test('envía dos comandas de mesa offline y recupera preparación y cobro tras c
   await expect(page.locator('.prep-card')).toHaveCount(1);
   await click('Comandas');
   await click('Iniciar preparación');
+  await expect(page.locator('.prep-state')).toHaveText('En preparación');
   await page.getByLabel('Operación para Café de olla').selectOption('amend');
   await page.getByLabel('Motivo', { exact: true }).fill('Indicaciones del cliente');
   await page.getByLabel('Nueva instrucción', { exact: true }).fill('Sin azúcar, bien caliente');
@@ -809,7 +810,7 @@ test('envía dos comandas de mesa offline y recupera preparación y cobro tras c
   await expect(page.locator('.cash-totals dd').last()).toHaveText('$0.00');
   const after = await persisted();
   expect(after.batches.map((b) => b.id)).toEqual(before.batches.map((b) => b.id));
-  expect(after.batches.every((b) => b.closed)).toBe(true);
+  expect(after.batches.every((b) => !b.closed)).toBe(true); // La segunda comanda todavía está pendiente.
 });
 test('KDS offline entre dos ventanas: estaciones, avisos, preparación, recuperación y cobro', async ({}, info) => {
   test.setTimeout(150000);
@@ -1026,6 +1027,240 @@ test('KDS offline entre dos ventanas: estaciones, avisos, preparación, recupera
   const after = await read();
   expect(after.batches.map((b) => b.lines)).toEqual(before.batches.map((b) => b.lines));
 });
+test('une dos servicios desde el plano y solicita la división desde sala', async()=>{
+  const page=await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
+  await openSol(page);
+  const second=await page.evaluate(async()=>{
+    const api=window.mesaCloud!,plan=await api.floorPlan();
+    if(!plan.ok)throw Error(plan.error.message);
+    const id=crypto.randomUUID(),first=plan.data.tables[0]!;
+    for(const action of [
+      {type:'table',id,version:0,areaId:first.areaId,name:'Luna',capacity:4,position:2,active:true,outOfService:false},
+      {type:'open',id,version:1,guests:2,waiterId:first.waiterId!,folio:null}
+    ] as const){
+      const r=await api.floorWrite({requestId:crypto.randomUUID(),action});
+      if(!r.ok)throw Error(r.error.message);
+    }
+    return id;
+  });
+  await page.getByRole('button',{name:'Mesas',exact:true}).click();
+  const sol=page.locator('.floor-card').filter({has:page.getByText('Sol',{exact:true})});
+  await sol.click();
+  await page.getByText('Unir servicios de mesa',{exact:true}).click();
+  await page.getByLabel('Mesa para unir').selectOption(second);
+  await page.getByRole('button',{name:'Confirmar unión'}).click();
+  await expect(sol).toContainText('Unida con Luna');
+  await sol.click();await page.getByRole('button',{name:'Solicitar división a caja'}).click();
+  await expect(sol).toContainText('División solicitada');
+  const plan=await page.evaluate(()=>window.mesaCloud!.floorPlan());
+  expect(plan.ok && plan.data.tables.map(t=>t.folio)).toEqual([1,2]);
+});
+test('divide $480 por productos, recupera los abonos offline y cuadra venta y corte', async ({}, info) => {
+  test.setTimeout(110000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
+  const id = await openSol(page, 3);
+  const session = await page.evaluate(async (id) => {
+    const api = window.mesaCloud!;
+    function ok<T>(r: { ok: true; data: T } | { ok: false; error: { message: string } }) {
+      if (!r.ok) throw Error(r.error.message);
+      return r.data;
+    }
+    const catalog = ok(await api.catalog({ search: '', category: '', status: 'all', page: 0 }));
+    let order = ok(await api.getOrder(id));
+    for (const [name, price, qty] of [
+      ['Menú', 15000, 2],
+      ['Especial', 18000, 1],
+    ] as const) {
+      const productId = crypto.randomUUID();
+      ok(
+        await api.saveProduct({
+          id: productId,
+          categoryId: catalog.categories[0]!.id,
+          name,
+          sku: name,
+          price,
+          taxRate: 0,
+          available: true,
+          active: true,
+          description: '',
+          variants: [],
+          extras: [],
+          image: null,
+          version: 0,
+        }),
+      );
+      order = ok(
+        await api.changeOrder({
+          id,
+          version: order.version,
+          requestId: crypto.randomUUID(),
+          action: { type: 'add', productId, productVersion: 1, variant: null, extras: [] },
+        }),
+      );
+      if (qty > 1)
+        order = ok(
+          await api.changeOrder({
+            id,
+            version: order.version,
+            requestId: crypto.randomUUID(),
+            action: { type: 'line', lineId: order.lines.at(-1)!.id, quantity: qty, note: '' },
+          }),
+        );
+    }
+    ok(
+      await api.prepWrite({
+        requestId: crypto.randomUUID(),
+        action: { type: 'send', orderId: id, version: order.version },
+      }),
+    );
+    const batch = ok(await api.prepPage({ orderId: id, active: true, page: 0 })).batches[0]!;
+    for (const line of batch.lines) {
+      let version = line.version;
+      for (const target of ['cooking', 'ready', 'delivered'] as const)
+        ok(
+          await api.prepWrite({
+            requestId: crypto.randomUUID(),
+            action: { type: 'advance', lineId: line.id, version: version++, target },
+          }),
+        );
+    }
+    ok(
+      await api.changeOrder({
+        id,
+        requestId: crypto.randomUUID(),
+        version: order.version,
+        action: { type: 'state', state: 'pending' },
+      }),
+    );
+    const terminal = ok(await api.cashDesk({})).terminals[0]!;
+    return ok(
+      await api.cashWrite({
+        requestId: crypto.randomUUID(),
+        action: { type: 'open', terminalId: terminal.id, opening: 0 },
+      }),
+    ).sessionId;
+  }, id);
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const checkout = async () => {
+    await click('Mesas');
+    await page.locator('.floor-card').filter({ hasText: 'Sol' }).click();
+    await click('Abrir pedido en POS');
+    await click('Cobrar pedido');
+  };
+  await checkout();
+  await page.getByText('Dividir cuenta', { exact: true }).click();
+  await page.getByLabel('Distribución', { exact: true }).selectOption('items');
+  await page.getByLabel('Número de subcuentas').selectOption('3');
+  for (const label of ['Cuenta 1 · Menú', 'Cuenta 3 · Menú', 'Cuenta 2 · Especial'])
+    await page.getByLabel(label, { exact: true }).fill('1');
+  await click('Confirmar división');
+  const choose = (n: number) =>
+    page.getByRole('button', { name: new RegExp('^Subcuenta ' + n + ' ·') }).click();
+  await choose(1);
+  await expect(page.getByLabel('Importe a aplicar (MXN)')).toHaveValue('150.00');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('200');
+  await click('Confirmar pago');
+  await expect(page.getByRole('button', { name: 'Subcuenta 1 · Liquidada' })).toBeVisible();
+  await choose(2);
+  await page.getByLabel('Método de pago').selectOption('card');
+  await page.getByLabel('Confirmo que el pago se realizó por el medio externo.').check();
+  await click('Confirmar pago');
+  await expect(page.getByRole('button', { name: 'Subcuenta 2 · Liquidada' })).toBeVisible();
+  await expect(page.locator('.cash-totals dd').last()).toHaveText('$150.00');
+  await page.screenshot({ path: info.outputPath('subcuentas-pendientes.png') });
+  const proc = application!.process(),
+    exit = new Promise<void>((r) => proc.once('exit', () => r()));
+  if (process.platform === 'win32')
+    execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGKILL');
+  await exit;
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await checkout();
+  await expect(page.getByRole('button', { name: /Subcuenta .*Liquidada/ })).toHaveCount(2);
+  await choose(3);
+  await expect(page.getByLabel('Importe a aplicar (MXN)')).toHaveValue('150.00');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('150');
+  await click('Confirmar pago');
+  await expect(page.locator('.cash-totals dd').last()).toHaveText('$0.00');
+  const result = await page.evaluate(
+    async ({ id, session }) => {
+      const api = window.mesaCloud!;
+      function ok<T>(r: { ok: true; data: T } | { ok: false; error: { message: string } }) {
+        if (!r.ok) throw Error(r.error.message);
+        return r.data;
+      }
+      const v = ok(await api.checkout(id)),
+        records = [];
+      for (const part of v.parts) {
+        const r = ok(await api.receipt(part.receipts[0]!));
+        records.push([r.amount, r.body.part, r.body.table, r.body.payments[0]!.method]);
+      }
+      const reports = ok(await api.dashboard()),
+        floor = ok(await api.floorPlan()),
+        desk = ok(await api.cashDesk({ sessionId: session }));
+      ok(
+        await api.cashWrite({
+          requestId: crypto.randomUUID(),
+          action: { type: 'close', sessionId: session, version: desk.selected!.version, counted: 30000 },
+        }),
+      );
+      const cut = ok(await api.cashDesk({ sessionId: session })).closure;
+      const audit=ok(await api.listAudit()).map(e=>e.action);
+      return {
+        actions:audit.filter(a=>['order.split','cash.cash','cash.card','floor.close','cash.close'].includes(a)).sort(),
+        records,
+        count: reports.count,
+        net: reports.net,
+        methods: reports.methods,
+        state: floor.tables[0]!.state,
+        cut: cut?.difference,
+        batches: ok(await api.prepPage({ orderId: id, page: 0, active: false })).batches.length,
+      };
+    },
+    { id, session },
+  );
+  expect(result).toEqual({
+    records: [
+      [15000, 'Subcuenta 1', 'Patio · Sol', 'cash'],
+      [18000, 'Subcuenta 2', 'Patio · Sol', 'card'],
+      [15000, 'Subcuenta 3', 'Patio · Sol', 'cash'],
+    ],
+    count: 1,
+    actions:['cash.card','cash.cash','cash.cash','cash.close','floor.close','order.split'],
+    net: 48000,
+    methods: { cash: 30000, card: 18000, transfer: 0 },
+    state: 'free',
+    cut: 0,
+    batches: 1,
+  });
+  await page.screenshot({ path: info.outputPath('subcuentas-liquidadas.png') });
+  const printer=process.env.MESACLOUD_TEST_PDF_QUEUE,file=process.env.MESACLOUD_TEST_PDF_FILE;
+  if(printer && file){
+    expect(printer).toMatch(/^MesaCloud review [0-9a-f-]{36}$/);
+    const previous=await readFile(file).catch(()=>Buffer.alloc(0));
+    const saved=await page.evaluate(async printer=>{
+      const api=window.mesaCloud!,cfg=await api.printConfig();
+      if(!cfg.ok)throw Error(cfg.error.message);
+      return api.savePrintConfig({...cfg.data.settings,printer});
+    },printer); expect(saved.ok).toBe(true);
+    const panel=page.locator('.split-accounts .receipt-view');
+    await panel.getByText('Consultar comprobante',{exact:true}).click();
+    await expect(panel.locator('.thermal-paper')).toContainText('Subcuenta 3');
+    await panel.getByRole('button',{name:'Imprimir ticket'}).click();
+    await expect(panel.locator('.print-actions p').first()).toHaveText(/Enviado al sistema de impresión/,{timeout:50000});
+    await panel.getByRole('button',{name:'Reimprimir copia'}).click();
+    await expect(panel.locator('.print-actions p').first()).toHaveText(/Enviado al sistema de impresión/,{timeout:50000});
+    await expect.poll(async()=>{const pdf=await readFile(file).catch(()=>Buffer.alloc(0));return pdf.includes(Buffer.from('%%EOF'))&&!pdf.equals(previous);}).toBe(true);
+    await expect(panel.locator('.print-actions')).toContainText('Intento 2');
+    await writeFile(info.outputPath('subcuenta-3-controlador.pdf'),await readFile(file));
+  }
+});
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -1055,7 +1290,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['kdsAlerts','openKitchen','onKitchenChange','kdsBoard','kdsMappings','kdsConfigure','kdsSummary','prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['kdsAlerts','openKitchen','onKitchenChange','kdsBoard','kdsMappings','kdsConfigure','kdsSummary','prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','splitBill','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

@@ -176,3 +176,4 @@
     padding: 14px;
   }
 }
+.split-editor fieldset,.split-accounts {display:grid;gap:.65rem;min-width:0}.split-editor summary{cursor:pointer;padding:.75rem 0;font-weight:600}.split-quantities{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:.5rem}.split-accounts button{text-align:left}

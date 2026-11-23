@@ -18,7 +18,31 @@ function audit(db: Connection, actor: Identity, id: string, action: string, deta
   ).run(randomUUID(), actor.user.id, 'floor.' + action, id, JSON.stringify(detail), now);
 }
 // Called inside the existing payment or cancellation transaction. Reversals never reactivate a past visit.
-export function finishVisit(
+export function finishVisit(db: Connection, orderId: string, actor: Identity, now: string) {
+  const source = db
+    .prepare('SELECT joined_id FROM table_visit WHERE order_id=? AND closed IS NULL')
+    .get(orderId);
+  if (!source) return;
+  const visits = db
+    .prepare(
+      'SELECT v.order_id,o.state FROM table_visit v JOIN local_order o ON o.id=v.order_id WHERE v.closed IS NULL AND (v.order_id=? OR v.joined_id=?)',
+    )
+    .all(orderId, source.joined_id!);
+  for (const v of visits) {
+    if (v.state !== 'paid' && v.state !== 'cancelled') return;
+    if (
+      db
+        .prepare(
+          "SELECT 1 FROM prep_line l JOIN prep_batch b ON b.id=l.batch_id WHERE b.order_id=? AND l.state NOT IN ('delivered','cancelled') LIMIT 1",
+        )
+        .get(v.order_id!)
+    )
+      return;
+  }
+  for (const v of visits)
+    closeVisit(db, String(v.order_id), v.state === 'paid' ? 'paid' : 'cancelled', actor, now);
+}
+function closeVisit(
   db: Connection,
   orderId: string,
   outcome: 'paid' | 'cancelled',
@@ -59,21 +83,29 @@ export class Floor {
             `SELECT t.id,t.name,t.area_id areaId,t.capacity,t.position,t.active,t.out_of_service outOfService,t.version,
    CASE WHEN t.out_of_service OR NOT t.active OR NOT a.active THEN 'out' WHEN v.bill_requested IS NOT NULL THEN 'bill' WHEN v.id IS NOT NULL THEN 'occupied' ELSE 'free' END state,
    (o.state='open' AND v.bill_requested IS NULL AND NOT EXISTS(SELECT 1 FROM cash_entry e WHERE e.order_id=o.id)) movable,
-   v.order_id orderId,o.folio,o.total,v.guests,v.waiter_id waiterId,v.waiter_name waiter,v.opened
-   FROM dining_table t JOIN dining_area a ON a.id=t.area_id LEFT JOIN table_visit v ON v.table_id=t.id AND v.closed IS NULL LEFT JOIN local_order o ON o.id=v.order_id
+   peer.table_name joined,v.split_requested splitRequested,
+   (o.state IN ('open','pending') AND v.split_requested IS NULL AND NOT EXISTS(SELECT 1 FROM cash_entry e WHERE e.order_id=o.id) AND NOT EXISTS(SELECT 1 FROM split_plan p WHERE p.order_id=o.id)) canRequestSplit,
+   (SELECT json_group_array(json_object('number',p.number,'balance',p.balance) ORDER BY p.number) FROM part_balance p WHERE p.order_id=v.order_id) balances,
+   o.version orderVersion,v.order_id orderId,o.folio,o.total,v.guests,v.waiter_id waiterId,v.waiter_name waiter,v.opened
+   FROM dining_table t JOIN dining_area a ON a.id=t.area_id LEFT JOIN table_visit v ON v.table_id=t.id AND v.closed IS NULL LEFT JOIN table_visit peer ON peer.joined_id=v.joined_id AND peer.id<>v.id LEFT JOIN local_order o ON o.id=v.order_id
    WHERE ? OR (a.active AND t.active) ORDER BY t.position,t.name_key,t.id`,
           )
           .all(+manage)
           .map((r) => {
             const own = actor.user.role !== 'waiter' || r.waiterId === actor.user.id;
+            const { balances, ...table } = r;
             return {
-              ...r,
-              movable: manage && Boolean(r.movable),
+              ...table,
+              parts: own ? JSON.parse(String(balances)) : [],
+              splitRequested: own && !!r.splitRequested,
+              canRequestSplit: own && !!r.canRequestSplit,
+              movable: manage && !r.joined && Boolean(r.movable),
               active: !!r.active,
               outOfService: !!r.outOfService,
               ...(own
                 ? {}
                 : {
+                    orderVersion: undefined,
                     orderId: null,
                     folio: null,
                     total: null,
@@ -108,6 +140,7 @@ export class Floor {
         const now = new Date().toISOString();
         if (a.type === 'area') this.saveArea(a);
         else if (a.type === 'table') this.saveTable(a);
+        else if (a.type === 'join') this.join(a, actor, now);
         else if (a.type === 'move') this.move(a, actor, now);
         else this.serve(a, actor, now);
         if (a.type === 'area' || a.type === 'table') audit(this.db, actor, a.id, a.type, a, now);
@@ -158,6 +191,42 @@ export class Floor {
       )
       .run(a.id, a.areaId, a.name, key, a.capacity, a.position, +a.active, +a.outOfService);
   }
+  private join(a: Extract<FloorAction, { type: 'join' }>, actor: Identity, now: string) {
+    if (a.id === a.destination) conflict('Selecciona dos mesas distintas.');
+    const query = this.db
+      .prepare(`SELECT v.*,o.folio FROM table_visit v JOIN dining_table t ON t.id=v.table_id JOIN local_order o ON o.id=v.order_id
+      WHERE t.id=? AND t.version=? AND o.version=? AND v.closed IS NULL AND v.joined_id IS NULL AND v.bill_requested IS NULL AND o.state='open' AND NOT EXISTS(SELECT 1 FROM cash_entry e WHERE e.order_id=o.id)`);
+    const first = query.get(a.id, a.version, a.sourceOrderVersion),
+      second = query.get(a.destination, a.destinationVersion, a.destinationOrderVersion);
+    if (!first || !second)
+      conflict('Actualiza las mesas. Se requieren dos servicios abiertos sin cobros ni uniones previas.');
+    const group = randomUUID();
+    this.db.prepare('INSERT INTO joined_service VALUES(?,?,?)').run(group, actor.user.id, now);
+    for (const v of [first, second]) {
+      this.db.prepare('UPDATE table_visit SET joined_id=? WHERE id=?').run(group, v.id!);
+      this.db.prepare('UPDATE dining_table SET version=version+1 WHERE id=?').run(v.table_id!);
+      this.db
+        .prepare('UPDATE local_order SET version=version+1,updated=? WHERE id=?')
+        .run(now, v.order_id!);
+    }
+    audit(
+      this.db,
+      actor,
+      a.id,
+      'join',
+      {
+        group,
+        services: [first, second].map((v) => ({
+          visit: v.id,
+          order: v.order_id,
+          folio: v.folio,
+          area: v.area_name,
+          table: v.table_name,
+        })),
+      },
+      now,
+    );
+  }
   private move(a: Extract<FloorAction, { type: 'move' }>, actor: Identity, now: string) {
     const source = this.db
       .prepare(
@@ -166,7 +235,7 @@ export class Floor {
      AND NOT EXISTS(SELECT 1 FROM cash_entry e WHERE e.order_id=v.order_id)`,
       )
       .get(a.id, a.version);
-    if (!source) conflict('La mesa cambió o el pedido ya está en proceso de cobro.');
+    if (!source || source.joined_id) conflict('La mesa cambió o el pedido ya está en proceso de cobro.');
     const target = this.db
       .prepare(
         `SELECT t.name,a.name area FROM dining_table t JOIN dining_area a ON a.id=t.area_id
@@ -206,7 +275,11 @@ export class Floor {
       now,
     );
   }
-  private serve(a: Exclude<FloorAction, { type: 'area' | 'table' | 'move' }>, actor: Identity, now: string) {
+  private serve(
+    a: Exclude<FloorAction, { type: 'area' | 'table' | 'move' | 'join' }>,
+    actor: Identity,
+    now: string,
+  ) {
     const table = this.db
       .prepare(
         `SELECT t.*,a.name areaName FROM dining_table t JOIN dining_area a ON a.id=t.area_id WHERE t.id=? AND t.active AND a.active AND NOT t.out_of_service`,
@@ -214,13 +287,37 @@ export class Floor {
       .get(a.id);
     if (!table || table.version !== a.version)
       conflict('La mesa cambió o está fuera de servicio. Actualiza el plano.');
-    const visit = this.db.prepare('SELECT * FROM table_visit WHERE table_id=? AND closed IS NULL').get(a.id);
+    const visit = this.db
+      .prepare('SELECT * FROM table_visit WHERE table_id=? AND closed IS NULL')
+      .get(a.id);
     if (a.type === 'bill') {
-      if (!visit || visit.bill_requested) conflict('La mesa ya cambió de estado.');
+      if (!visit || (visit.bill_requested && (!a.split || visit.split_requested)))
+        conflict('La mesa ya cambió de estado.');
       if (actor.user.role === 'waiter' && visit.waiter_id !== actor.user.id)
         throw new AppError('FORBIDDEN', 'Esta mesa está asignada a otro mesero.');
+      if (a.split) {
+        if (
+          !this.db
+            .prepare("SELECT 1 FROM local_order WHERE id=? AND state IN ('open','pending')")
+            .get(visit.order_id!)
+        )
+          conflict('El servicio ya está cerrado para cobro.');
+        if (
+          this.db.prepare('SELECT 1 FROM cash_entry WHERE order_id=?').get(visit.order_id!) ||
+          this.db.prepare('SELECT 1 FROM split_plan WHERE order_id=?').get(visit.order_id!)
+        )
+          conflict('La cuenta ya tiene cobros o división.');
+        this.db.prepare('UPDATE table_visit SET split_requested=? WHERE id=?').run(now, visit.id!);
+      }
       this.db.prepare('UPDATE table_visit SET bill_requested=? WHERE id=?').run(now, visit.id!);
-      audit(this.db, actor, a.id, 'bill', { visit: visit.id, orderId: visit.order_id }, now);
+      audit(
+        this.db,
+        actor,
+        a.id,
+        'bill',
+        { split: !!a.split, visit: visit.id, orderId: visit.order_id },
+        now,
+      );
     } else {
       if (actor.user.role === 'waiter' && actor.user.id !== a.waiterId)
         throw new AppError('FORBIDDEN', 'Solo puedes abrir mesas a tu nombre.');
@@ -258,7 +355,9 @@ export class Floor {
           if (!row || (actor.user.role === 'waiter' && row.employee_id !== actor.user.id))
             conflict('El folio no está disponible para vincular.');
           orderId = String(row.id);
-          this.db.prepare('UPDATE local_order SET version=version+1,updated=? WHERE id=?').run(now, orderId);
+          this.db
+            .prepare('UPDATE local_order SET version=version+1,updated=? WHERE id=?')
+            .run(now, orderId);
         } else {
           orderId = randomUUID();
           this.orders.createOpen(orderId, a.waiterId, String(waiter.name), now);

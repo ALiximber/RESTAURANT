@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.0 · Entrega 4.4
+
+- Subcuentas por producto o por partes iguales con desglose de impuestos y descuentos, cambio y pagos mixtos sobre el diario de caja.
+- Comprobantes de liquidación por persona, recuperación y reimpresión desde el folio. Los reportes reconocen una venta por pedido.
+- Solicitud de división desde sala, unión supervisada de dos servicios y liberación tras resolver saldos y comandas.
+- Migración aditiva 012 con respaldo previo y recuperación de pedidos, pagos y comprobantes del esquema 11.
+
 ## 0.4.0-alpha.3 · Entrega 4.3
 
 - Pantalla de cocina local con filtros por estación y estado, tiempos por comanda y línea, historial, modo completo y segunda ventana con autenticación independiente.

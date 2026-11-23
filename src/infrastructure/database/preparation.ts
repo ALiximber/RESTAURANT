@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { finishVisit } from './floor';
 import { AppError } from '../../domain/errors';
 import type { Identity, Permission } from '../../shared/auth';
 import {
@@ -74,7 +75,7 @@ export class Preparation {
           );
         const headers = this.db
           .prepare(
-            'SELECT b.id,o.id orderId,o.folio,b.seq,b.opened,b.actor_name actor,b.area,b.table_name tableName,v.area_name currentArea,v.table_name currentTable,v.closed,b.order_note orderNote FROM prep_batch b' +
+            `SELECT b.id,o.id orderId,o.folio,b.seq,b.opened,b.actor_name actor,b.area,b.table_name tableName,v.area_name currentArea,(v.table_name || coalesce((SELECT ' + ' || peer.area_name || ' · ' || peer.table_name FROM table_visit peer WHERE peer.joined_id=v.joined_id AND peer.id<>v.id),'')) currentTable,v.closed,b.order_note orderNote FROM prep_batch b` +
               joins +
               ' WHERE ' +
               filters.join(' AND ') +
@@ -290,6 +291,7 @@ export class Preparation {
       .prepare('UPDATE prep_line SET state=?,note=?,request=?,deducted=?,version=version+1 WHERE id=?')
       .run(next, note, request, +deduct, a.lineId);
     this.record(a.lineId, actor, now, a.type, { ...detail, to: next });
+    if(next==='cancelled' || next==='delivered') finishVisit(this.db,String(l.orderId),actor,now);
     return String(l.orderId);
   }
 }

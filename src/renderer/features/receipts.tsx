@@ -139,6 +139,7 @@ function PrintActions({
   );
 }
 export function ReceiptPanel({ id, history = false }: { id: string; history?: boolean }) {
+  const [individual, setIndividual] = useState<string | null>(null);
   const [r, setR] = useState<ReceiptDetail | null>(null),
     [rev, setRev] = useState(0),
     [error, setError] = useState('');
@@ -183,6 +184,19 @@ export function ReceiptPanel({ id, history = false }: { id: string; history?: bo
           {r.related.map((x) => receiptLabel(x.kind) + ' ' + currency(x.amount)).join(' · ')}
         </p>
       )}
+      {r.kind === 'sale' &&
+        r.related
+          .filter((item) => item.kind === 'part')
+          .map((item) => (
+            <Button
+              key={item.id}
+              variant="outline"
+              onClick={() => setIndividual(individual === item.id ? null : item.id)}
+            >
+              {item.partLabel} · {currency(item.amount)} · {item.id.slice(0, 8)}
+            </Button>
+          ))}
+      {r.kind === 'sale' && individual && <ReceiptPanel key={individual} id={individual} history />}
       <PrintActions id={id} jobs={r.jobs} copy={history} refresh={() => setRev((n) => n + 1)} />
       {error && <p role="alert">{error}</p>}
     </section>

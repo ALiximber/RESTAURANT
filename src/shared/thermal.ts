@@ -22,10 +22,11 @@ export function formatReceipt(r: ReceiptDetail | null, copy: boolean, paper: 58 
     'Responsable: ' + r.employee,
     r.id,
   ];
+  if(b.part) lines.push('Mesa '+b.table,b.part,...(r.kind==='part' && !b.lines.length?['Parte igual del consumo']:[]));
   if (r.original) lines.push('Comprobante original: ' + r.original);
   if (b.source) lines.push('Movimiento corregido: ' + b.source);
   if (b.reason) lines.push('Motivo: ' + b.reason);
-  if (r.kind === 'sale') {
+  if (r.kind === 'sale' || r.kind === 'part') {
     if (!b.itemsKnown) lines.push('Desglose histórico no disponible');
     for (const l of b.lines)
       lines.push(
@@ -40,7 +41,7 @@ export function formatReceipt(r: ReceiptDetail | null, copy: boolean, paper: 58 
         ...b.taxes.map((t) => 'Impuesto ' + t.rate / 100 + '% ' + money(t.tax)),
       );
   }
-  lines.push((r.kind === 'sale' ? 'TOTAL ' : 'Importe de la operación ') + money(r.amount));
+  lines.push(((r.kind === 'sale' || r.kind === 'part') ? 'TOTAL ' : 'Importe de la operación ') + money(r.amount));
   for (const p of b.payments) {
     lines.push(
       {
