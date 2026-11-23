@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.0-alpha.3 · Entrega 4.3
+
+- Pantalla de cocina local con filtros por estación y estado, tiempos por comanda y línea, historial, modo completo y segunda ventana con autenticación independiente.
+- Actualizaciones después de confirmar las escrituras. Una acción agrupada usa las mismas reglas de transición y versión que las acciones individuales. El POS y el detalle de mesa reciben los cambios.
+- Migración 011 aditiva. Añade estaciones, reglas opcionales de categoría y producto, asignación histórica por línea y umbrales configurables. El cajero puede consultar el resumen por estado de una cuenta.
+- Avisos visuales y sonido local opcionales. La recuperación del historial al reiniciar conserva los tiempos y evita repetir avisos anteriores.
+
 ## 0.4.0-alpha.2 · Entrega 4.2
 
 - Envío incremental a preparación desde pedidos de mesa y mostrador. Cada comanda conserva artículos, instrucciones, responsable, hora y ubicación al enviar.

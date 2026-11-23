@@ -23,11 +23,13 @@ import { CashPanel } from './features/cash-panel';
 import { Pos } from './features/pos';
 import {Operations,SalesPage} from './features/sales';
 import {PrinterSettings} from './features/receipts';
+import {KitchenScreen} from './features/kitchen';
+import {ChefHat} from 'lucide-react';
 import {PrepPanel} from './features/preparation';
 import {FloorPage} from './features/floor';
 import type {Order} from '../shared/orders';
-type Page = 'prep' | 'floor' | 'sales' | 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
-const titles = {prep:'Comandas',floor:'Mesas',sales:'Historial de ventas',cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
+type Page = 'kitchen' | 'prep' | 'floor' | 'sales' | 'cash' | 'pos' | 'catalog' | 'home' | 'settings' | 'system' | 'users' | 'audit' | 'updates';
+const titles = {kitchen:'Cocina',prep:'Comandas',floor:'Mesas',sales:'Historial de ventas',cash:'Caja',pos:'Punto de venta', catalog: 'Catálogo', home: 'Inicio', settings: 'Mi establecimiento', system: 'Estado del sistema', users: 'Usuarios y permisos', audit: 'Registro de actividad', updates: 'Actualizaciones' };
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'; }
 
 export function App() {
@@ -74,6 +76,7 @@ export function App() {
         {can('cash.work') && <button className={`nav-item ${page === 'cash' ? 'active' : ''}`} aria-current={page==='cash'?'page':undefined} onClick={()=>go('cash')}><Wallet size={19}/>Caja</button>}
         {can('cash.work') && <button className={'nav-item '+(page==='sales'?'active':'')} onClick={()=>go('sales')}><History size={19}/>Historial de ventas</button>}
         {can('floor.read')&&<button className={'nav-item '+(page==='floor'?'active':'')} aria-current={page==='floor'?'page':undefined} onClick={()=>go('floor')}><UtensilsCrossed size={19}/>Mesas</button>}
+        {can('prep.cook')&&<button className={'nav-item '+(page==='kitchen'?'active':'')} aria-current={page==='kitchen'?'page':undefined} onClick={()=>go('kitchen')}><ChefHat size={19}/>Cocina</button>}
         {can('prep.read') && identity.user.role!=='cashier' && <button className={'nav-item '+(page==='prep'?'active':'')} aria-current={page==='prep'?'page':undefined} onClick={()=>go('prep')}><ClipboardList size={19}/>Comandas</button>}
         {can('catalog.manage') && <button className={`nav-item ${page === 'catalog' ? 'active' : ''}`} onClick={() => go('catalog')}><ShoppingBag size={19} />Catálogo</button>}
         <span className="nav-label second-label">ADMINISTRACIÓN</span>
@@ -90,6 +93,7 @@ export function App() {
         {page !== 'updates' && updateNotice && ['available', 'ready'].includes(updateNotice.phase) && <Notification>Actualización {updateNotice.availableVersion}: {updateNotice.phase === 'ready' ? 'lista para instalar cuando lo autorices.' : 'disponible para descargar.'}<Button variant="outline" onClick={() => go('updates')}>Ver actualización</Button></Notification>}
         {error && <div className="error-banner" role="alert"><div><strong>No se pudo conectar con la aplicación</strong><p>{error}</p></div><Button variant="outline" onClick={() => void refresh()}>Reintentar</Button></div>}
         {loading && !status ? <div className="loading" role="status"><LoaderCircle className="spin" />Abriendo tu espacio de trabajo…</div> : status && <>
+          {page==='kitchen'&&can('prep.cook')&&<KitchenScreen/>}
           {page==='prep' && can('prep.read') && identity.user.role!=='cashier' && <PrepPanel identity={identity}/>}
           {page==='sales'&&can('cash.work')&&<SalesPage zone={status.restaurant?.timezone??'America/Mexico_City'}/>}
           {page==='cash' && can('cash.work') && <CashPanel key={identity.user.id} identity={identity}/>}

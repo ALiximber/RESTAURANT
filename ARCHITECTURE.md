@@ -1,5 +1,17 @@
 ﻿# Arquitectura
 
+## Cocina digital en el esquema 11
+
+La preparación sigue teniendo una sola fuente de verdad en `prep_batch`, `prep_line` y `prep_event`. El servicio `Kitchen` consulta SQLite en una transacción de lectura. Filtra líneas por estación y estado antes de paginar las tarjetas. Los contadores de unidades corresponden a la comanda completa. La ubicación y el mesero reflejan la ocupación vinculada al pedido. El origen se conserva en la cabecera del envío.
+
+La migración 011 añade estaciones, reglas por producto y categoría, y una configuración versionada de umbrales. Al insertar una línea, `Preparation` resuelve primero la regla del producto y luego la de su categoría. La estación queda en la línea dentro de la misma transacción. Un disparador protege esa asignación. Las comandas de versiones anteriores conservan su estado, sus eventos y una estación nula. Solo el propietario administra las reglas y los umbrales. Los cambios quedan auditados.
+
+Una acción de grupo transporta el identificador de la comanda y los identificadores y versiones observados de las líneas. El servicio comprueba la pertenencia y ejecuta las transiciones individuales dentro de una transacción inmediata. Una línea obsoleta, bloqueada o ajena revierte el grupo entero. El identificador de reintento identifica también actor y contenido. Cada línea conserva un evento de transición.
+
+`KitchenChanges` comunica confirmaciones después del commit. Main envía una señal de cambio a las ventanas locales autenticadas y cada vista vuelve a pedir únicamente los datos que su sesión puede leer. El preload expone una suscripción fija con cancelación. El mensaje del proceso principal carece de importes, credenciales y contenido de pedidos. El KDS compara el último envío de la estación con el cursor ya observado y agrupa las llegadas simultáneas en un aviso. La primera lectura fija el cursor. Una reconciliación cada 30 segundos recupera cambios si se pierde una señal. Las preferencias de sonido y aviso visual se confirman inmediatamente en SQLite con versión propia. El reloj visual utiliza la recepción y los eventos persistidos y solo actualiza React.
+
+La ventana de cocina usa su propio contexto de sesión, el mismo preload aislado y una lista reducida de canales IPC. El bloqueo o suspensión del equipo revoca ambas sesiones. La configuración y los cambios de preparación siguen pasando por OperationGate. El resumen del cajero agrega cantidades por estado de un pedido. El POS y caja conservan la autoridad sobre los importes. El transporte entre dispositivos queda para la fase LAN.
+
 ## Comandas y seguimiento en el esquema 10
 
 La migración 010 añade `prep_batch` (pedido, secuencia, versión de envío, ubicación y responsable), `prep_line` (identificador de línea del pedido, cantidad, instantánea del producto y estado vigente), `prep_event` (historial por línea) y `prep_request` (solicitudes confirmadas). El respaldo verificado precede al cambio de esquema. Los pedidos existentes se conservan y siguen disponibles para enviar. La aplicación empieza a registrar la preparación a partir del primer envío explícito.

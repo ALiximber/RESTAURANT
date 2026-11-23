@@ -1,0 +1,12 @@
+CREATE TABLE kitchen_station(id TEXT PRIMARY KEY,name TEXT NOT NULL,name_key TEXT NOT NULL UNIQUE) STRICT;
+CREATE TABLE kitchen_category(id TEXT PRIMARY KEY REFERENCES category(id),station TEXT NOT NULL REFERENCES kitchen_station(id)) STRICT;
+CREATE TABLE kitchen_product(id TEXT PRIMARY KEY REFERENCES product(id),station TEXT NOT NULL REFERENCES kitchen_station(id)) STRICT;
+CREATE TABLE kitchen_settings(singleton INTEGER PRIMARY KEY CHECK(singleton=1),warn INTEGER NOT NULL CHECK(warn>=1),late INTEGER NOT NULL CHECK(late>warn AND late<=1440),version INTEGER NOT NULL) STRICT;
+INSERT INTO kitchen_settings VALUES(1,10,20,1);
+CREATE TABLE kitchen_alerts(singleton INTEGER PRIMARY KEY CHECK(singleton=1),sound INTEGER NOT NULL CHECK(sound IN(0,1)),visual INTEGER NOT NULL CHECK(visual IN(0,1)),version INTEGER NOT NULL) STRICT;
+INSERT INTO kitchen_alerts VALUES(1,0,1,1);
+ALTER TABLE prep_line ADD COLUMN station_id TEXT REFERENCES kitchen_station(id);
+CREATE INDEX kitchen_station_batch ON prep_line(station_id,batch_id,state);
+CREATE INDEX kitchen_batch_state ON prep_line(batch_id,state);
+CREATE INDEX kitchen_event_state ON prep_event(line_id,kind,at);
+CREATE TRIGGER kitchen_route_frozen BEFORE UPDATE OF station_id ON prep_line BEGIN SELECT RAISE(ABORT,'historical kitchen station'); END;

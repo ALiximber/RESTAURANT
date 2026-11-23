@@ -1,6 +1,17 @@
 ﻿# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.2** conecta el POS de mostrador y el servicio por mesa con la preparación en este equipo.
+Aplicación local para restaurantes de México. La versión de revisión **0.4.0-alpha.3** incorpora una pantalla de cocina local conectada al POS y al servicio por mesa.
+
+## Entrega 4.3 · cocina digital
+
+1. Con una cuenta de cocina, gerencia o propietario, abre **Cocina**. Para trabajar junto al POS en otro monitor del mismo equipo, selecciona **Abrir segunda pantalla** e inicia sesión en esa ventana con la cuenta de cocina. Puedes moverla al monitor y activar **Pantalla completa**.
+2. Envía una comanda desde el POS. Cocina muestra la mesa actual o mostrador, el folio y el número de envío. Cada tarjeta incluye las unidades, variantes, extras e instrucciones de esa ronda. En **En servicio** aparecen primero las comandas activas más antiguas.
+3. Pulsa **Iniciar preparación** o **Iniciar pendientes** para comenzar juntas las líneas pendientes visibles de una comanda. Pulsa **Marcar listo** en cada línea al terminar. El mesero ve el resultado en el POS y en el detalle de su mesa, y puede confirmar la entrega. **Estado** permite recuperar líneas entregadas, canceladas o el historial completo.
+4. El propietario puede abrir **Configurar cocina** para crear o renombrar estaciones y asociar categorías o productos. La regla del producto prevalece sobre la categoría. La asignación se fija en el envío. **Sin estación** incluye los artículos sin regla y los enviados en la 4.2.
+5. La tarjeta mide el tiempo de servicio desde la recepción hasta que todas sus líneas quedan entregadas o canceladas. Las líneas pendientes y en preparación muestran también la duración del estado actual. Los umbrales iniciales son 10 y 20 minutos. El propietario puede cambiarlos. El reloj visual se actualiza en memoria.
+6. **Activar sonido** reproduce una muestra del aviso local. **Silenciar sonido** y **Aviso visual** permiten elegir las alertas del equipo. Los ajustes de alertas se guardan en SQLite. El primer listado después de abrir la vista, reiniciar o cambiar de estación se toma como referencia. Las alertas posteriores corresponden a nuevos envíos.
+
+[Informe de pruebas](TESTING.md) · [Arquitectura del KDS](ARCHITECTURE.md)
 
 ## Entrega 4.2 · comandas
 

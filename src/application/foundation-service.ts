@@ -1,3 +1,5 @@
+import {KitchenChanges} from './kitchen-changes';
+import {Kitchen} from '../infrastructure/database/kitchen';
 import { Preparation } from '../infrastructure/database/preparation';
 import { Floor } from '../infrastructure/database/floor';
 import { Sales } from '../infrastructure/database/sales';
@@ -10,6 +12,8 @@ import { restaurantInputSchema, type SystemStatus, type Restaurant } from '../sh
 import { RestaurantRepository } from '../infrastructure/database/restaurant-repository';
 
 export class FoundationService {
+  readonly changes=new KitchenChanges();
+  readonly kitchen:Kitchen;
   readonly preparation:Preparation;
   readonly floor:Floor;
   readonly sales:Sales;
@@ -22,7 +26,8 @@ export class FoundationService {
     this.sales=new Sales(db);
     this.printing=new PrintQueue(db,this.sales);
     this.orders = new Orders(db);
-    this.preparation = new Preparation(db,this.orders);
+    this.preparation = new Preparation(db,this.orders,id=>this.changes.publish(id));
+    this.kitchen=new Kitchen(db,this.orders,()=>this.changes.publish());
     this.floor = new Floor(db,this.orders);
     this.cash = new CashRepository(db,this.orders);
     this.catalog = new CatalogRepository(db);

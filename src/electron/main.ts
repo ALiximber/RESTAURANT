@@ -1,3 +1,5 @@
+import {AppError} from '../domain/errors';
+import {prepCommand} from '../shared/preparation';
 import { app, BrowserWindow, dialog, ipcMain, session, powerMonitor } from 'electron';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -52,16 +54,40 @@ else {
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 10 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 11 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
     const devices=printerDevices(()=>mainWindow);
     const api = new LocalApi(auth, service, updates.service,devices);
-    const mutations: readonly string[] = [IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const mutations: readonly string[] = [IPC.kdsAlerts,IPC.kdsConfigure,IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    let kitchenWindow:BrowserWindow|undefined;
+    function trustedWindow(contents:Electron.WebContents|null){return !!contents && (contents===mainWindow?.webContents || contents===kitchenWindow?.webContents) && isTrustedSender(contents.getURL(),rendererUrl,true);}
+    session.defaultSession.setPermissionRequestHandler((contents,permission,callback)=>callback(permission==='fullscreen'&&trustedWindow(contents)));
+    session.defaultSession.setPermissionCheckHandler((contents,permission)=>permission==='fullscreen'&&trustedWindow(contents));
+    const release=service.changes.subscribe(orderId=>{
+      for(const win of [mainWindow,kitchenWindow]){
+        if(!win||win.isDestroyed()||!trustedWindow(win.webContents))continue;
+        const user=auth.state(String(win.webContents.id)).identity;
+        if(!user||user.user.mustChangePassword||!(user.permissions.includes('prep.read')||user.permissions.includes('orders.work')))continue;
+        if(orderId&&user.user.role==='waiter'){try{service.orders.read(orderId,user);}catch{continue;}}
+        win.webContents.send('kds:changed');
+      }
+    });
+    app.once('before-quit',release);
+    async function openKitchen(){
+      if(kitchenWindow&&!kitchenWindow.isDestroyed()){if(kitchenWindow.isMinimized())kitchenWindow.restore();kitchenWindow.focus();return;}
+      const win=new BrowserWindow({width:1120,height:800,minWidth:640,minHeight:480,show:false,autoHideMenuBar:true,title:'Cocina · MesaCloud Local',webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+      kitchenWindow=win;const ctx=String(win.webContents.id);
+      win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      win.webContents.on('will-navigate',event=>event.preventDefault());win.webContents.on('will-attach-webview',event=>event.preventDefault());
+      win.webContents.on('render-process-gone',()=>auth.clear(ctx));
+      win.on('closed',()=>{auth.clear(ctx);kitchenWindow=undefined;});
+      win.once('ready-to-show',()=>win.show());
+      try{await win.loadURL(rendererUrl+'#cocina');}catch(e){if(!win.isDestroyed())win.close();throw e;}
+    }
+    const kitchenChannels:readonly string[]=[IPC.authState,IPC.login,IPC.logout,IPC.changePassword,IPC.recoverOwner,IPC.kdsAlerts,IPC.kdsBoard,IPC.kdsConfigure,IPC.kdsMappings,IPC.prepEvents,IPC.prepWrite];
     // Renderer has no remote resources; updater uses its own restricted network session.
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
       const local = details.url.startsWith('file://') || details.url.startsWith('devtools://');
@@ -70,10 +96,16 @@ else {
     });
     for (const channel of Object.values(IPC)) {
       ipcMain.handle(channel, (event, input: unknown) => {
-        if (!mainWindow || event.sender !== mainWindow.webContents || !isTrustedSender(event.senderFrame?.url ?? '', rendererUrl, event.senderFrame === event.sender.mainFrame)) {
+        if (!trustedWindow(event.sender) || !isTrustedSender(event.senderFrame?.url ?? '', rendererUrl, event.senderFrame === event.sender.mainFrame)) {
           return { ok: false, error: { code: 'FORBIDDEN', message: 'Origen no autorizado.' } };
         }
         return safeAsyncResult(() => {
+          const ctx=String(event.sender.id);
+          if(event.sender===kitchenWindow?.webContents){
+            if(!kitchenChannels.includes(channel))throw new AppError('FORBIDDEN','Operación ajena a la ventana de cocina.');
+            if(channel===IPC.prepWrite){auth.require(ctx,'prep.cook');const {action}=prepCommand.parse(input);if(action.type!=='group'&&action.type!=='advance')throw new AppError('FORBIDDEN','Usa Comandas para supervisar esta operación.');}
+          }
+          if(channel===IPC.openKitchen){auth.require(ctx,'workspace.read');return openKitchen();}
           // Installation acquires maintenance itself, but its audit write must also respect an existing lock.
           if (channel === IPC.installUpdate) gate.assertWritable();
           return mutations.includes(channel)
@@ -88,11 +120,13 @@ else {
       icon: app.isPackaged ? join(process.resourcesPath, 'icon.ico') : join(app.getAppPath(), 'build', 'icon.ico'),
       webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
     });
+    mainWindow.on('closed',()=>{mainWindow=undefined;kitchenWindow?.close();});
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     const context = String(mainWindow.webContents.id);
     mainWindow.webContents.on('destroyed', () => auth.clear(context));
     const lockSession = () => {
       auth.clear(context);
+      if(kitchenWindow&&!kitchenWindow.isDestroyed()){auth.clear(String(kitchenWindow.webContents.id));kitchenWindow.webContents.send('session:revoked');}
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('session:revoked');
     };
     powerMonitor.on('lock-screen', lockSession);

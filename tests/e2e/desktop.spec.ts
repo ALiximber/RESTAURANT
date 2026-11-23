@@ -696,13 +696,8 @@ test('opera el plano offline, asigna una mesa y recupera el pedido del mesero tr
   expect(denied).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 });
 
-test('envía dos comandas de mesa offline y recupera preparación y cobro tras cierre forzado', async ({}, info) => {
-  test.setTimeout(100000);
-  let page = await launch();
-  await page.context().setOffline(true);
-  await seedDiningRoom(page);
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  const orderId = await page.evaluate(async () => {
+async function openSol(page:Page){
+  return page.evaluate(async () => {
     const api = window.mesaCloud!,
       areaId = crypto.randomUUID(),
       id = crypto.randomUUID(),
@@ -732,6 +727,15 @@ test('envía dos comandas de mesa offline y recupera preparación y cobro tras c
     if (!r.ok) throw Error(r.error.message);
     return r.data.tables[0]!.orderId!;
   });
+}
+
+test('envía dos comandas de mesa offline y recupera preparación y cobro tras cierre forzado', async ({}, info) => {
+  test.setTimeout(100000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const orderId = await openSol(page);
   const recover = async () => {
     await click('Mesas');
     await page.locator('.floor-card').filter({ hasText: 'Sol' }).click();
@@ -807,6 +811,221 @@ test('envía dos comandas de mesa offline y recupera preparación y cobro tras c
   expect(after.batches.map((b) => b.id)).toEqual(before.batches.map((b) => b.id));
   expect(after.batches.every((b) => b.closed)).toBe(true);
 });
+test('KDS offline entre dos ventanas: estaciones, avisos, preparación, recuperación y cobro', async ({}, info) => {
+  test.setTimeout(150000);
+  let page = await launch();
+  await page.context().setOffline(true);
+  await seedDiningRoom(page);
+  const orderId = await openSol(page);
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const recover = async () => {
+    await click('Mesas');
+    await page.locator('.floor-card').filter({ hasText: 'Sol' }).click();
+    await click('Abrir pedido en POS');
+  };
+  const add = (name: string) => page.getByRole('button', { name: new RegExp(name + '.*Agregar') }).click();
+  const seeded = await page.evaluate(async () => {
+    const api = window.mesaCloud!,
+      cat = crypto.randomUUID(),
+      cold = crypto.randomUUID(),
+      pass = 'Temporal-cocina-2026!';
+    const results = [
+      await api.saveUser({
+        username: 'chef',
+        displayName: 'Chef de turno',
+        role: 'cook',
+        active: true,
+        expectedVersion: 0,
+        password: pass,
+      }),
+      await api.saveCategory({
+        id: cat,
+        name: 'Platos',
+        position: 2,
+        active: true,
+        version: 0,
+        icon: '🍔',
+      }),
+    ];
+    const rows = await api.catalog({ search: '', status: 'all', category: '', page: 0 });
+    if (!rows.ok) throw Error(rows.error.message);
+    const drinks = rows.data.categories.find((c) => c.name === 'Bebidas')!.id;
+    for (const [name, sku, price, categoryId] of [
+      ['Hamburguesa', 'HAM', 9000, cat],
+      ['Refresco', 'REF', 3000, drinks],
+      ['Flan', 'FLA', 5000, cat],
+    ] as const) {
+      const r = await api.saveProduct({
+        id: crypto.randomUUID(),
+        name,
+        sku,
+        price,
+        categoryId,
+        description: '',
+        variants: [],
+        extras: [],
+        image: null,
+        available: true,
+        active: true,
+        version: 0,
+      });
+      if (!r.ok) throw Error(r.error.message);
+    }
+    const st = await api.kdsConfigure({
+      requestId: crypto.randomUUID(),
+      version: 1,
+      action: { type: 'station', id: cold, name: 'Barra' },
+    });
+    const route = await api.kdsConfigure({
+      requestId: crypto.randomUUID(),
+      version: 2,
+      action: { type: 'route', kind: 'category', id: drinks, station: cold },
+    });
+    return results.every((r) => r.ok) && st.ok && route.ok;
+  });
+  expect(seeded).toBe(true);
+  await click('Cocina');
+  await click('Configurar cocina');
+  await page.getByLabel('Advertencia (min)').fill('4');
+  await page.getByLabel('Retraso (min)').fill('9');
+  await click('Guardar tiempos');
+  await expect(page.getByText('Configuración guardada.')).toBeVisible();
+  await click('Configurar cocina');
+  const nextWindow = application!.waitForEvent('window');
+  await click('Abrir segunda pantalla');
+  const k = await nextWindow;
+  k.on('pageerror', (e) => rendererErrors.push(e.message));
+  await k.context().setOffline(true);
+  const denied = await k.evaluate(() =>
+    window.mesaCloud!.kdsBoard({ station: 'all', state: 'active', page: 0 }),
+  );
+  expect(denied).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+  await signIn(k, 'chef', 'Temporal-cocina-2026!');
+  await k.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-cocina-2026!');
+  await k.getByLabel('Nueva contraseña', { exact: true }).fill('Cocina-personal-2026!');
+  await k.getByLabel('Confirma la nueva contraseña').fill('Cocina-personal-2026!');
+  await k.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await signIn(k, 'chef', 'Cocina-personal-2026!');
+  await expect(k.getByText('Sin comandas en esta vista')).toBeVisible();
+  expect(await k.evaluate(() => window.mesaCloud!.cashDesk({}))).toMatchObject({
+    ok: false,
+    error: { code: 'FORBIDDEN' },
+  });
+  await k.getByRole('button', { name: 'Pantalla completa', exact: true }).click();
+  await expect(k.getByRole('button', { name: 'Salir de pantalla completa' })).toBeVisible();
+  await k.getByRole('button', { name: 'Salir de pantalla completa' }).click();
+  await k.getByRole('button', { name: 'Activar sonido' }).click();
+  await expect.poll(() => k.locator('audio').evaluate((a: HTMLAudioElement) => a.ended)).toBe(true);
+  await k.locator('audio').evaluate((a) => {
+    a.dataset.plays = '0';
+    a.addEventListener('playing', () => (a.dataset.plays = String(Number(a.dataset.plays) + 1)));
+  });
+  await click('Caja');
+  await click('Abrir caja');
+  await page.getByLabel('Fondo inicial (MXN)').fill('100');
+  await click('Confirmar apertura');
+  await expect(page.getByRole('heading', { name: 'Caja principal · Abierta' })).toBeVisible();
+  await click('Cerrar sesión');
+  await signIn(page, 'luz.sala', 'Temporal-mesas-2026!');
+  await page.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-mesas-2026!');
+  await page.getByLabel('Nueva contraseña', { exact: true }).fill('Personal-sala-2026!');
+  await page.getByLabel('Confirma la nueva contraseña').fill('Personal-sala-2026!');
+  await click('Guardar contraseña');
+  await signIn(page, 'luz.sala', 'Personal-sala-2026!');
+  await recover();
+  await add('Hamburguesa');
+  await click('Sumar Hamburguesa');
+  await add('Refresco');
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$210.00');
+  await click('Enviar comanda');
+  const card = k.locator('.kds-card');
+  await expect(card).toHaveCount(1, { timeout: 3500 });
+  await expect(card).toContainText('2 × Hamburguesa');
+  await expect(card).toContainText('Luz Sala');
+  await expect(k.getByText('Nueva comanda recibida')).toBeVisible();
+  await expect(k.locator('audio')).toHaveAttribute('data-plays', '1');
+  await k.getByRole('button', { name: 'Iniciar pendientes (2)' }).click();
+  await k.getByLabel('Estación', { exact: true }).selectOption({ label: 'Barra' });
+  await expect(card.locator('li')).toHaveCount(1);
+  await expect(card).toContainText('Refresco');
+  await k.getByRole('button', { name: 'Marcar listo' }).click();
+  await expect(page.locator('.prep-item').filter({ hasText: 'Refresco' })).toContainText('Listo', {
+    timeout: 3500,
+  });
+  await k.getByLabel('Estación', { exact: true }).selectOption('all');
+  await expect(card).toContainText('1 de 3 unidades listas');
+  await k.getByRole('button', { name: 'Marcar listo' }).click();
+  await expect(card).toContainText('3 de 3 unidades listas');
+  await expect(k.locator('audio')).toHaveAttribute('data-plays', '1');
+  await checkAccessibility(k);
+  await k.screenshot({ path: info.outputPath('cocina-listos.png') });
+  await k.clock.install();
+  await k.clock.fastForward(5 * 60000);
+  await expect(card.locator('.kds-priority')).toContainText('Advertencia');
+  await k.clock.fastForward(5 * 60000);
+  await expect(card.locator('.kds-priority')).toContainText('Retraso');
+  await k.getByRole('button', { name: 'Activar modo oscuro' }).click();
+  await k.setViewportSize({ width: 800, height: 700 });
+  expect(await k.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await checkAccessibility(k);
+  await k.screenshot({ path: info.outputPath('cocina-tablet-oscura.png') });
+  await click('Mesas');
+  await page.locator('.floor-card').filter({ hasText: 'Sol' }).click();
+  await expect(page.getByLabel('Estado de cocina')).toContainText('Listo · 3');
+  await click('Abrir pedido en POS');
+  for (const name of ['Refresco', 'Hamburguesa'])
+    await page
+      .locator('.prep-item')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Marcar entregado' })
+      .click();
+  await expect(card).toHaveCount(0);
+  await k.getByRole('button', { name: 'Silenciar sonido' }).click();
+  await add('Flan');
+  await click('Enviar comanda');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Comanda 2');
+  await expect(card.locator('li')).toHaveCount(1);
+  await expect(card).toContainText('Flan');
+  await expect(k.locator('audio')).toHaveAttribute('data-plays', '1');
+  const read = () =>
+    page.evaluate(async (id) => {
+      const r = await window.mesaCloud!.prepPage({ orderId: id, page: 0, active: false });
+      if (!r.ok) throw Error(r.error.message);
+      return r.data;
+    }, orderId);
+  await k.getByRole('button', { name:'Activar sonido' }).click();
+  await expect(k.locator('audio')).toHaveAttribute('data-plays','2');
+  const before = await read();
+  const proc = application!.process(),
+    exited = new Promise<void>((r) => proc.once('exit', () => r()));
+  if (process.platform === 'win32')
+    execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGKILL');
+  await exited;
+  application = undefined;
+  page = await launch();
+  await page.context().setOffline(true);
+  await click('Cocina');
+  await expect(page.locator('.kds-card')).toContainText('Flan');
+  await expect(page.getByText('Nueva comanda recibida')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Silenciar sonido'})).toBeVisible();
+  expect(await page.locator('audio').evaluate((audio:HTMLAudioElement)=>audio.currentTime)).toBe(0);
+  await page.getByLabel('Estado', { exact: true }).selectOption('all');
+  await expect(page.locator('.kds-card')).toHaveCount(2);
+  expect(await read()).toEqual(before);
+  await recover();
+  await expect(page.locator('.pos-ticket dd').last()).toHaveText('$260.00');
+  await click('Preparar para cobro');
+  await click('Confirmar');
+  await click('Cobrar pedido');
+  await page.getByLabel('Efectivo recibido (MXN)').fill('300');
+  await click('Confirmar pago');
+  await expect(page.getByText('Pedido pagado', { exact: true })).toBeVisible();
+  await expect(page.locator('.cash-totals dd').last()).toHaveText('$0.00');
+  const after = await read();
+  expect(after.batches.map((b) => b.lines)).toEqual(before.batches.map((b) => b.lines));
+});
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {
   let page = await launch();
   await page.context().setOffline(true);
@@ -836,7 +1055,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['kdsAlerts','openKitchen','onKitchenChange','kdsBoard','kdsMappings','kdsConfigure','kdsSummary','prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());

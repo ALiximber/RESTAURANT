@@ -25,6 +25,7 @@ const folio = (n: number) => 'P-' + String(n).padStart(6, '0');
 const msg = (error: unknown) => (error instanceof Error ? error.message : 'Error de operación.');
 type Popup = 'history' | 'line' | 'note' | 'discount' | 'cancelled' | 'pending' | 'remove' | null;
 
+import {OrderKitchenSummary} from './kitchen';
 import {PrepPanel} from './preparation';
 
 export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder:Order|null }) {
@@ -450,6 +451,7 @@ export function Pos({ identity,initialOrder }: { identity: Identity;initialOrder
           <small role="status">{notice}</small>
         </aside>
       </div>
+      {order&&identity.user.role==='cashier'&&<OrderKitchenSummary key={order.id} orderId={order.id}/>}
 {order && identity.permissions.includes('prep.read') && <PrepPanel key={order.id} sendTarget={sendTarget} identity={identity} order={order} onOrder={next=>setOrder(current=>current?.id===next.id && current.version<=next.version?next:current)}/>}
       {checkoutOpen&&order&&<CheckoutDialog id={order.id} close={()=>setCheckoutOpen(false)} onOrder={setOrder} newSale={()=>{setCheckoutOpen(false);draftId.current=crypto.randomUUID();setOrder(null);setNotice('');setError('');retry.current=null;}}/>}
       <Dialog

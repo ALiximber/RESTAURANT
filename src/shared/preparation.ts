@@ -9,6 +9,7 @@ export const prepCommand = z
   .object({
     requestId: id,
     action: z.discriminatedUnion('type', [
+      z.object({type:z.literal('group'),batchId:id,items:z.array(z.object({lineId:id,version}).strict()).min(1).max(200),target:z.enum(['cooking','ready'])}).strict(),
       z.object({ type: z.literal('send'), orderId: id, version }).strict(),
       z
         .object({

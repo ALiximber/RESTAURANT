@@ -15,7 +15,8 @@ export function loadMigrations(directory: string): Migration[] {
     { version: 7, name: 'cash', sql: readFileSync(join(directory, '007_cash.sql'), 'utf8') },
     { version: 8, name:'receipts', sql: readFileSync(join(directory,'008_receipts.sql'),'utf8') },
     {version:9,name:'floor',sql:readFileSync(join(directory,'009_floor.sql'),'utf8')},
-    {version:10,name:'preparation',sql:readFileSync(join(directory,'010_preparation.sql'),'utf8')}];
+    {version:10,name:'preparation',sql:readFileSync(join(directory,'010_preparation.sql'),'utf8')},
+    {version:11,name:'kitchen',sql:readFileSync(join(directory,'011_kitchen.sql'),'utf8')}];
 }
 
 export function migrate(db: Connection, migrations: Migration[]): void {

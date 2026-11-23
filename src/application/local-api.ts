@@ -10,11 +10,16 @@ export class LocalApi {
   constructor(private readonly auth: AuthService, private readonly foundation: FoundationService, private readonly updates?: UpdateService,private readonly devices?:{list:()=>Promise<string[]>;normalize:(b:Buffer)=>Buffer}) {}
   async execute(context: string, channel: string, input?: unknown): Promise<unknown> {
     switch (channel) {
+      case IPC.kdsAlerts:return this.foundation.kitchen.setAlerts(input,this.auth.require(context,'prep.cook'));
+      case IPC.kdsBoard:return this.foundation.kitchen.board(input,this.auth.require(context,'prep.cook',false));
+      case IPC.kdsMappings:return this.foundation.kitchen.mappings(input,this.auth.require(context,'restaurant.write',false));
+      case IPC.kdsConfigure:return this.foundation.kitchen.configure(input,this.auth.require(context,'restaurant.write'));
+      case IPC.kdsSummary:return this.foundation.kitchen.summary(input,this.auth.require(context,'orders.work',false));
       case IPC.prepPage:return this.foundation.preparation.page(input,this.auth.require(context,'prep.read',false));
       case IPC.prepEvents:return this.foundation.preparation.events(input,this.auth.require(context,'prep.read',false));
       case IPC.prepWrite:return this.foundation.preparation.write(input,this.auth.require(context,'prep.read'));
       case IPC.floorPlan:return this.foundation.floor.plan(this.auth.require(context,'floor.read',false));
-      case IPC.floorWrite:return this.foundation.floor.write(input,this.auth.require(context,'floor.read'));
+      case IPC.floorWrite:{this.foundation.floor.write(input,this.auth.require(context,'floor.read'));this.foundation.changes.publish();return;}
       case IPC.salesHistory:return this.foundation.sales.history(input,this.auth.require(context,'cash.work'));
       case IPC.receipt:return this.foundation.sales.detail(input,this.auth.require(context,'cash.work'));
       case IPC.dashboard:return this.foundation.sales.dashboard(this.auth.require(context,'cash.work',false));
@@ -23,11 +28,11 @@ export class LocalApi {
       case IPC.savePrintConfig:{this.auth.require(context,'restaurant.write');const printers=await this.devices?.list()??[];return this.foundation.printing.save(input,this.auth.require(context,'restaurant.write'),printers,b=>this.devices!.normalize(b));}
       case IPC.cashDesk: return this.foundation.cash.desk(input,this.auth.require(context,'cash.work'));
       case IPC.checkout: return this.foundation.cash.checkout(input,this.auth.require(context,'cash.work'));
-      case IPC.cashWrite: return this.foundation.cash.execute(input,this.auth.require(context,'cash.work'));
+      case IPC.cashWrite:{const result=this.foundation.cash.execute(input,this.auth.require(context,'cash.work'));this.foundation.changes.publish();return result;}
       case IPC.posCatalog: this.auth.require(context,'orders.work'); return this.foundation.catalog.list(input,true);
       case IPC.orderHistory: return this.foundation.orders.history(input,this.auth.require(context,'orders.work'));
       case IPC.getOrder: return this.foundation.orders.read(input,this.auth.require(context,'orders.work'));
-      case IPC.changeOrder: return this.foundation.orders.execute(input,this.auth.require(context,'orders.work'));
+      case IPC.changeOrder:{const order=this.foundation.orders.execute(input,this.auth.require(context,'orders.work'));if(order.state==='cancelled')this.foundation.changes.publish(order.id);return order;}
       case IPC.catalog: this.auth.require(context, 'catalog.manage'); return this.foundation.catalog.list(input);
       case IPC.saveCategory: return this.foundation.catalog.saveCategory(input,this.auth.require(context,'catalog.manage').user.id);
       case IPC.saveProduct: return this.foundation.catalog.saveProduct(input,this.auth.require(context,'catalog.manage').user.id);

@@ -20,6 +20,7 @@ import {
   type FloorPlan,
   type TableState,
 } from '../../shared/floor';
+import {OrderKitchenSummary} from './kitchen';
 import { desktop, unwrap } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Dialog } from '../components/ui/dialog';
@@ -261,6 +262,7 @@ function Service({
           {folio(t.folio)} · {currency(t.total ?? 0)}
         </p>
       )}
+      {t.orderId&&<OrderKitchenSummary key={t.orderId} orderId={t.orderId}/>}
       {t.orderId && (
         <Button busy={busy} onClick={() => openPos(t.orderId!)}>
           Abrir pedido en POS

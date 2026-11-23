@@ -38,6 +38,7 @@ export class Preparation {
   constructor(
     private db: Connection,
     private orders: Orders,
+    private changed: (orderId: string) => void = () => {},
   ) {}
   maintenanceBlocker() {
     return this.db
@@ -125,16 +126,18 @@ export class Preparation {
     const permission: Permission =
       a.type === 'send'
         ? 'prep.send'
-        : a.type === 'request'
-          ? 'prep.serve'
-          : a.type === 'advance'
-            ? a.target === 'delivered'
-              ? 'prep.serve'
-              : 'prep.cook'
-            : 'prep.manage';
+        : a.type === 'group'
+          ? 'prep.cook'
+          : a.type === 'request'
+            ? 'prep.serve'
+            : a.type === 'advance'
+              ? a.target === 'delivered'
+                ? 'prep.serve'
+                : 'prep.cook'
+              : 'prep.manage';
     requireAccess(actor, permission);
     const digest = createHash('sha256').update(JSON.stringify(a)).digest('hex');
-    this.db
+    const changedOrder = this.db
       .transaction(() => {
         const prior = this.db.prepare('SELECT digest,actor FROM prep_request WHERE id=?').get(requestId);
         if (prior) {
@@ -143,8 +146,23 @@ export class Preparation {
           return;
         }
         const now = new Date().toISOString();
-        if (a.type === 'send') this.send(a, actor, now);
-        else this.change(a, actor, now);
+        let orderId: string;
+        if (a.type === 'send') {
+          this.send(a, actor, now);
+          orderId = a.orderId;
+        } else if (a.type === 'group') {
+          const batch = this.db.prepare('SELECT order_id FROM prep_batch WHERE id=?').get(a.batchId);
+          if (!batch) conflict('Comanda no disponible.');
+          orderId = String(batch.order_id);
+          for (const item of a.items) {
+            if (
+              this.db.prepare('SELECT batch_id FROM prep_line WHERE id=?').get(item.lineId)?.batch_id !==
+              a.batchId
+            )
+              conflict('El artículo no pertenece a esta comanda.');
+            this.change({ type: 'advance', ...item, target: a.target }, actor, now);
+          }
+        } else orderId = this.change(a, actor, now);
         this.db.prepare('INSERT INTO prep_request VALUES(?,?,?)').run(requestId, actor.user.id, digest);
         this.db
           .prepare(
@@ -154,12 +172,14 @@ export class Preparation {
             randomUUID(),
             actor.user.id,
             'prep.' + a.type,
-            a.type === 'send' ? a.orderId : a.lineId,
+            a.type === 'send' ? a.orderId : a.type === 'group' ? a.batchId : a.lineId,
             JSON.stringify({ requestId, ...a }),
             now,
           );
+        return orderId;
       })
       .immediate();
+    if (changedOrder) this.changed(changedOrder);
   }
   private record(id: string, actor: Identity, now: string, kind: string, detail: PrepEvent['detail']) {
     this.db
@@ -203,12 +223,14 @@ export class Preparation {
           note: line.note,
         };
       this.db
-        .prepare('INSERT INTO prep_line(id,batch_id,source,quantity,snapshot,note) VALUES(?,?,?,?,?,?)')
-        .run(id, batch, line.id, quantity, JSON.stringify(snapshot), line.note);
+        .prepare(
+          `INSERT INTO prep_line(id,batch_id,source,quantity,snapshot,note,station_id) VALUES(?,?,?,?,?,?,(SELECT coalesce(pr.station,cr.station) FROM product p LEFT JOIN kitchen_product pr ON pr.id=p.id LEFT JOIN kitchen_category cr ON cr.id=p.category_id WHERE p.id=?))`,
+        )
+        .run(id, batch, line.id, quantity, JSON.stringify(snapshot), line.note, line.productId);
       this.record(id, actor, now, 'send', { to: 'waiting', note: line.note });
     }
   }
-  private change(a: Exclude<PrepAction, { type: 'send' }>, actor: Identity, now: string) {
+  private change(a: Exclude<PrepAction, { type: 'send' | 'group' }>, actor: Identity, now: string) {
     const l = this.line(a.lineId, actor),
       state = l.state as PrepState;
     if (l.version !== a.version || state === 'cancelled' || state === 'delivered')
@@ -268,5 +290,6 @@ export class Preparation {
       .prepare('UPDATE prep_line SET state=?,note=?,request=?,deducted=?,version=version+1 WHERE id=?')
       .run(next, note, request, +deduct, a.lineId);
     this.record(a.lineId, actor, now, a.type, { ...detail, to: next });
+    return String(l.orderId);
   }
 }

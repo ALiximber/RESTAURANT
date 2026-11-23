@@ -24,7 +24,7 @@ const eventNames: Record<string, string> = {
   cancel: 'Cancelación',
   dismiss: 'Solicitud rechazada',
 };
-function History({ line }: { line: PrepLine }) {
+export function History({ line }: { line: PrepLine }) {
   const [page, setPage] = useState(0),
     [rows, setRows] = useState<PrepEvent[]>([]),
     [error, setError] = useState('');
@@ -101,12 +101,12 @@ function Item({
     base = { lineId: line.id, version: line.version };
   const target = line.state === 'waiting' ? 'cooking' : line.state === 'cooking' ? 'ready' : 'delivered';
   async function submit() {
-    let a: PrepAction;
-    if (action === 'amend') a = { ...base, type: 'amend', reason, note };
-    else if (action === 'cancel') a = { ...base, type: 'cancel', reason, deduct };
-    else if (action === 'request' || action === 'dismiss') a = { ...base, type: action, reason };
+    let a: Extract<PrepAction,{reason:string}>;
+    if (action === 'amend') a = { ...base, version:editVersion, type: 'amend', reason, note };
+    else if (action === 'cancel') a = { ...base, version:editVersion, type: 'cancel', reason, deduct };
+    else if (action === 'request' || action === 'dismiss') a = { ...base, version:editVersion, type: action, reason };
     else return;
-    if (await write({ ...a, version: editVersion })) {
+    if (await write(a)) {
       setAction('');
       setReason('');
       setDeduct(false);
@@ -260,11 +260,12 @@ export function PrepPanel({
         running = false;
       }
     };
+    const off=desktop().onKitchenChange(()=>refresh(n=>n+1));
     void read();
     const timer = setInterval(() => void read(), 5000);
     return () => {
       live = false;
-      clearInterval(timer);
+      off();clearInterval(timer);
     };
   }, [order?.id, order?.version, page, active, rev]);
   async function write(action: PrepAction) {

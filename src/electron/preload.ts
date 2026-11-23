@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type DesktopApi } from '../shared/contracts';
 
 const api: DesktopApi = Object.freeze({
+  kdsAlerts:(input:Parameters<DesktopApi['kdsAlerts']>[0])=>ipcRenderer.invoke(IPC.kdsAlerts,input),
+  openKitchen:()=>ipcRenderer.invoke(IPC.openKitchen),
+  onKitchenChange:(listener:()=>void)=>{const notify=()=>listener();ipcRenderer.on('kds:changed',notify);return ()=>{ipcRenderer.removeListener('kds:changed',notify);};},
+  kdsBoard:(input:Parameters<DesktopApi['kdsBoard']>[0])=>ipcRenderer.invoke(IPC.kdsBoard,input),
+  kdsMappings:(input:Parameters<DesktopApi['kdsMappings']>[0])=>ipcRenderer.invoke(IPC.kdsMappings,input),
+  kdsConfigure:(input:Parameters<DesktopApi['kdsConfigure']>[0])=>ipcRenderer.invoke(IPC.kdsConfigure,input),
+  kdsSummary:(input:Parameters<DesktopApi['kdsSummary']>[0])=>ipcRenderer.invoke(IPC.kdsSummary,input),
   prepPage:(input:Parameters<DesktopApi['prepPage']>[0])=>ipcRenderer.invoke(IPC.prepPage,input),
   prepEvents:(input:Parameters<DesktopApi['prepEvents']>[0])=>ipcRenderer.invoke(IPC.prepEvents,input),
   prepWrite:(input:Parameters<DesktopApi['prepWrite']>[0])=>ipcRenderer.invoke(IPC.prepWrite,input),

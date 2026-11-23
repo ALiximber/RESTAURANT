@@ -41,7 +41,7 @@ El esquema 8 conserva la protección de las escrituras de caja, las sesiones abi
 
 - **4.1 · Servicio por mesa.** Disponible para revisión en `0.4.0-alpha.1`. Incluye áreas, cuadrícula ordenada, ocupación, asignación, solicitud de cuenta, traslado sencillo, historial e integración con el POS y caja.
 - **4.2 · Comandas y seguimiento.** Implementado en `0.4.0-alpha.2`. Envíos incrementales, estados por línea, correcciones autorizadas, ubicación del servicio, historial y recuperación offline.
-- **4.3 · Cocina digital.** Pendiente de autorización. La futura pantalla KDS podrá reutilizar el servicio de preparación, sus permisos y su historial.
+- **4.3 · Cocina digital.** Disponible para revisión en `0.4.0-alpha.3`. Incluye pantalla de cocina simultánea al POS en un mismo equipo, estaciones opcionales, avisos locales, tiempos persistidos y acciones individuales o agrupadas.
 - **4.4 · División avanzada.** Pendiente. Una unión o separación futura deberá conservar el origen de cada artículo, la asignación de cantidades y los folios implicados. Los pagos confirmados conservarán su movimiento, recibo y turno. Una corrección financiera requerirá autorización y un movimiento compensatorio auditable.
 
 ## Fase 5 — administración

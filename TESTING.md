@@ -1,4 +1,36 @@
-# Informe de revisión · Entrega 4.2 · 0.4.0-alpha.2
+# Informe de revisión · Entrega 4.3 · 0.4.0-alpha.3
+
+Se partió del commit `f88bc60` con Git limpio. Antes de editar pasaron las 79 pruebas Vitest y los 13 escenarios Electron de la 4.2. Las ejecuciones posteriores usaron perfiles temporales independientes del restaurante de desarrollo. [Registro de partida](artifacts/kds-baseline.log)
+
+| Área | Comprobación |
+| --- | --- |
+| Recepción y permisos | Un mesero envió el pedido desde el POS. Otra ventana, con una sesión de cocinero independiente y sin internet, recibió la comanda. Se verificó la denegación de consultas sin sesión y el rechazo de un canal de caja desde esa ventana. El cajero recibe un resumen por estados del pedido. |
+| Estados y concurrencia | Dos procesos enviaron la misma transición sobre la misma versión. Hubo un éxito, un conflicto y un solo evento de avance. Una versión obsoleta en la segunda línea revirtió el grupo completo. Un fallo de auditoría inducido revirtió el envío y la notificación. Repetir la clave de un envío confirmado conservó un solo lote y un solo aviso interno. |
+| Estaciones y servicio | Se comprobaron la asignación por categoría, la prioridad por producto, el retorno a la regla de categoría y la conservación de la ruta histórica. La vista general incluyó también las líneas sin estación. El traslado mantuvo la comanda, la mesa de origen y el mesero, y mostró la mesa actual. |
+| Tiempos y alertas | Las pruebas ejercitaron los límites de advertencia y retraso y el rechazo de umbrales inválidos. Se comprobó el evento de reproducción del recurso WAV local, el silencio al cambiar estados o filtros y la opción de silenciar un envío nuevo. |
+| Migración y recuperación | Se migró una base del esquema 10 con una línea en preparación. Se recuperaron identificador, estado, versión, hora de inicio y ambos eventos en dos aperturas. El respaldo se abrió por separado con el esquema 10. |
+| Integridad financiera | La mesa Sol recibió dos hamburguesas de $90 y un refresco de $30. Cocina inició las dos líneas juntas y marcó primero el refresco listo. El mesero consultó las tres unidades listas en la mesa y confirmó la entrega. Un flan de $50 produjo una segunda comanda. Después de terminar Electron a la fuerza, se compararon ambas comandas con las originales y se cobró el folio de $260 hasta dejar el saldo en cero. |
+
+Los casos específicos están en `tests/unit/kitchen.test.ts` y en el escenario **KDS offline entre dos ventanas** de `tests/e2e/desktop.spec.ts`. El catálogo y las cuentas de prueba se preparan mediante el preload. El envío, la preparación, la entrega y el cobro se realizan sobre los controles de la aplicación.
+
+### Resultados finales
+
+| Ejecución | Resultado |
+| --- | --- |
+| TypeScript, compilación y generación de NSIS | Aprobados. [Registro de compilación](artifacts/kds-review-build.log) |
+| Vitest con el SQLite de Electron | 86 aprobadas, 0 fallidas. [Registro de Vitest](artifacts/kds-review-vitest.log) |
+| Playwright sobre la aplicación compilada | 14 aprobadas, 0 fallidas. [Registro de escritorio](artifacts/kds-review-electron.log) |
+| Playwright sobre el ejecutable empaquetado Windows x64 | 14 aprobadas, 0 fallidas. Incluye impresión mediante una cola temporal de Microsoft Print to PDF. [Registro del paquete](artifacts/kds-review-packaged.log) · [Capturas de las ventanas](artifacts/print-check-67df7a8d-142b-41b4-8ed5-53cd39a3b4b6/) |
+
+En el escenario de dos ventanas se activó la pantalla completa. Con umbrales de 4 y 9 minutos se avanzó el reloj del renderer de prueba y se comprobaron los indicadores **Advertencia** y **Retraso**. Se verificaron accesibilidad y ancho de 800 px en tema oscuro. Tras el cierre forzado se recuperó el sonido activado y el audio permaneció en tiempo cero al cargar las comandas históricas.
+
+El instalador de revisión pesa 125399179 bytes. SHA-256 `C41481BDB0C63DFE71AB1806F1AF22B7A6A4C08D726475B1E602B4C2304B2F03`.
+
+**Incidencias corregidas.** La prueba inicial encontró que el selector de estación no tenía un nombre accesible inequívoco. Se añadió el nombre y se repitió el filtrado. Una segunda prueba activó el sonido inmediatamente antes de terminar Electron a la fuerza. El almacenamiento del navegador podía perder esa preferencia. La versión final confirma sonido y aviso visual en SQLite, con control de versión y auditoría independiente de las transiciones de preparación.
+
+Quedan pendientes la firma comercial y la instalación en una máquina Windows limpia. La reproducción se comprueba en el motor de audio de Electron. La audibilidad en una cocina física depende del dispositivo y del volumen del equipo. [Instalador de revisión](artifacts/kds-43-review/MesaCloud-Local-0.4.0-alpha.3-Setup.exe)
+
+## Informe histórico · Entrega 4.2 · 0.4.0-alpha.2
 
 La revisión comenzó en el commit `8174321`, con el árbol de Git limpio. Antes de editar pasaron TypeScript, las 74 pruebas Vitest y los 12 escenarios Electron existentes. Las pruebas crearon sus propias bases y perfiles temporales.
 
