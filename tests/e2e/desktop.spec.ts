@@ -1244,6 +1244,14 @@ test('divide $480 por productos, recupera los abonos offline y cuadra venta y co
   if(printer && file){
     expect(printer).toMatch(/^MesaCloud review [0-9a-f-]{36}$/);
     const previous=await readFile(file).catch(()=>Buffer.alloc(0));
+    async function printedAfter(prior:Buffer) {
+      let document=Buffer.alloc(0);
+      await expect.poll(async()=>{
+        document=await readFile(file!).catch(()=>Buffer.alloc(0));
+        return document.includes(Buffer.from('%%EOF')) && !document.equals(prior);
+      },{timeout:30000}).toBe(true);
+      return document;
+    }
     const saved=await page.evaluate(async printer=>{
       const api=window.mesaCloud!,cfg=await api.printConfig();
       if(!cfg.ok)throw Error(cfg.error.message);
@@ -1254,11 +1262,12 @@ test('divide $480 por productos, recupera los abonos offline y cuadra venta y co
     await expect(panel.locator('.thermal-paper')).toContainText('Subcuenta 3');
     await panel.getByRole('button',{name:'Imprimir ticket'}).click();
     await expect(panel.locator('.print-actions p').first()).toHaveText(/Enviado al sistema de impresión/,{timeout:50000});
+    const original=await printedAfter(previous);
+    await writeFile(info.outputPath('subcuenta-3-original.pdf'),original);
     await panel.getByRole('button',{name:'Reimprimir copia'}).click();
     await expect(panel.locator('.print-actions p').first()).toHaveText(/Enviado al sistema de impresión/,{timeout:50000});
-    await expect.poll(async()=>{const pdf=await readFile(file).catch(()=>Buffer.alloc(0));return pdf.includes(Buffer.from('%%EOF'))&&!pdf.equals(previous);}).toBe(true);
     await expect(panel.locator('.print-actions')).toContainText('Intento 2');
-    await writeFile(info.outputPath('subcuenta-3-controlador.pdf'),await readFile(file));
+    await writeFile(info.outputPath('subcuenta-3-controlador.pdf'),await printedAfter(original));
   }
 });
 test('guarda datos reales sin internet y los conserva tras reiniciar', async ({}, testInfo) => {

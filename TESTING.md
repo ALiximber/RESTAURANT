@@ -1,4 +1,55 @@
-# Informe de revisión · Entrega 4.3 · 0.4.0-alpha.3
+# Informe de revisión · Entrega 4.4 · 0.4.0
+
+La revisión partió de `e25d8e1` con el esquema 11. La línea base tuvo 86 pruebas de unidad e integración aprobadas y 13 de 14 escenarios de escritorio aprobados. En el escenario fallido, el formulario de corrección de cocina se abrió con la versión anterior de una línea que estaba pasando a preparación. La vista ahora recupera el estado confirmado al finalizar la escritura. El escenario espera el indicador **En preparación** antes de editar. [Registro de partida](artifacts/split-baseline.log)
+
+**Dictamen.** La Fase 4 cumple los criterios para la versión estable de desarrollo 0.4.0 en un equipo Windows. Se verificaron las operaciones anteriores y las de la entrega 4.4 con perfiles aislados.
+
+| Verificación final | Resultado |
+| --- | --- |
+| TypeScript, Vite y NSIS Windows x64 | Aprobados. [Registro](artifacts/split-release-build.log) |
+| Vitest con SQLite de Electron | 99 pruebas aprobadas en 8 archivos, 0 fallidas. [Ejecución final](artifacts/split-vitest-final.log) |
+| Electron desde la compilación | 16 escenarios aprobados, 0 fallidos. [Registro](artifacts/split-release-desktop.log) |
+| Ejecutable extraído del instalador | 16 escenarios aprobados, 0 fallidos. Incluye cola de impresión nativa y recuperación después de cierre forzado. [Registro](artifacts/split-packaged-final.log) |
+| Desarrollo y actualización | 5 comprobaciones de arranque y HMR aprobadas, y 9 comprobaciones del actualizador de laboratorio aprobadas. |
+
+**Incidencias de verificación.** Una ejecución de Vitest simultánea al empaquetado agotó dos tiempos límite de autenticación. Ambos casos pasaron al repetir la suite de forma aislada con sus límites originales. En esa repetición, la prueba de migración encontró `ENOTEMPTY` al retirar su directorio temporal en Windows después de cerrar las bases. El cierre de la prueba ahora reintenta la limpieza de ese directorio. [Ejecución concurrente](artifacts/split-release-unit.log) · [Primera repetición aislada](artifacts/split-unit-isolated.log)
+
+### Qué se comprueba
+
+| Área | Evidencia reproducible |
+| --- | --- |
+| Asignación | La suite de dominio divide cantidades de una línea con variante y complemento, y distribuye partes iguales con residuo. Comprueba por separado total, base, descuento e impuestos con dos tasas, impuestos incluidos o añadidos y tres descuentos. También prueba el rechazo de unidades sobrantes y subcuentas vacías. [Pruebas de reparto](tests/unit/split.test.ts) |
+| Caja y concurrencia | Dos procesos con cajeros y sesiones distintos intentan cobrar la misma subcuenta. Se exige un éxito, un conflicto y un solo comprobante. Se ejercitan abono, transferencia, pago mixto, cambio, repetición de solicitud, reversión y nueva liquidación. El comprobante anterior se recupera con su contenido original. [Pruebas de integración](tests/unit/floor.test.ts) |
+| Sala y cocina | Se comprueban el permiso de unión, las versiones de los dos servicios, el rechazo tras movimientos financieros, el mantenimiento de los dos folios, el origen de las comandas y la ubicación actual en el KDS. El pago antes de la entrega mantiene la mesa ocupada. |
+| Autorización y persistencia | El mesero consulta sus propias subcuentas y puede solicitar la división. Cocina carece de permiso financiero. Un fallo inducido en la escritura de auditoría revierte toda la división. La prueba de migración abre una base del esquema 11 con movimientos y comprobante, compara los registros en el esquema 12 y vuelve a abrir el respaldo con el esquema anterior. |
+
+### Prueba integral sin conexión
+
+La mesa Sol se abrió para tres comensales. Dos menús de $150 y un especial de $180 generaron una comanda. La prueba preparó y entregó las líneas, repartió los productos desde el diálogo de cobro y registró $150 en efectivo con $50 de cambio, seguidos de $180 en tarjeta externa. Terminó Electron a la fuerza. Después del reinicio recuperó el mismo folio desde la mesa ocupada, las dos subcuentas liquidadas y los $150 pendientes. [Escenarios de escritorio](tests/e2e/desktop.spec.ts)
+
+El tercer pago, de $150 en efectivo, dejó saldo cero. Se compararon los tres comprobantes con sus importes, mesa y medios de pago. El reporte reconoció una venta de $480. Caja registró $300 en efectivo y $180 en tarjeta. La mesa quedó libre, el corte tuvo diferencia de $0 y la auditoría conservó la división, los tres cobros, el cierre de visita y el cierre de caja.
+
+El controlador de Windows emitió dos PDF para la tercera subcuenta. La prueba espera a que Windows termine de escribir cada archivo antes de recogerlo. Al revisar las páginas se leyó **ORIGINAL** en la primera y **COPIA · REIMPRESIÓN** en la segunda. Ambas muestran el mismo identificador de comprobante, folio P-000001, mesa Patio · Sol, subcuenta 3, un menú de $150, efectivo aplicado de $150 y cambio de $0. [Original](artifacts/print-check-7988bdeb-ee2b-4b96-afcf-247ac36aed99/desktop-divide-480-por-pro-e66ca-line-y-cuadra-venta-y-corte/subcuenta-3-original.pdf) · [Copia](artifacts/print-check-7988bdeb-ee2b-4b96-afcf-247ac36aed99/desktop-divide-480-por-pro-e66ca-line-y-cuadra-venta-y-corte/subcuenta-3-controlador.pdf)
+
+### Windows y actualizaciones
+
+Se construyó el instalador NSIS x64 de revisión con Electron 45.3.4. Se extrajo el programa del instalador y se compararon por SHA-256 tanto el ejecutable como `resources/app.asar` con la compilación previa al empaquetado. El instalador mide 125411963 bytes y su SHA-256 es `2398BBD6C3FB71BCA8615FC46B6D16BF1BF2C970AD33F13B1100A7093E4D16CD`. [Instalador](artifacts/restaurant-44-review/MesaCloud-Local-0.4.0-Setup.exe) · [Compilación](artifacts/split-release-build.log)
+
+La prueba del actualizador usó dos instaladores del producto de laboratorio, una clave efímera y un servidor en loopback. Comprobó el rechazo de una firma inválida, metadatos discordantes y una descarga alterada. El reinicio autorizado migró el esquema 3 al 12 y conservó la identidad de instalación y los datos del restaurante. Se recalculó el SHA-256 de las copias previas a la instalación y a la migración. Ambas coincidieron con sus manifiestos. Tras apagar el servidor siguió funcionando el guardado local. La desinstalación del producto de laboratorio conservó su base. [Prueba del actualizador](artifacts/split-update-live.log)
+
+La prueba de desarrollo verificó la ventana nativa visible, React, preload e IPC, conservación del formulario con HMR y reinicio controlado al editar main y preload. Se ejecutó sobre una copia temporal del código. [Registro de HMR](artifacts/split-hmr-final.log)
+
+**Alcance.** Los perfiles y datos utilizados son de prueba. La impresión nativa utiliza Microsoft Print to PDF. La prueba en impresora térmica física, la instalación del producto de distribución en una VM Windows limpia y la firma comercial quedan pendientes.
+
+Para reproducir las suites desde la raíz en PowerShell, con las dependencias del proyecto disponibles, ejecuta los comandos en orden. La última prueba crea una cola temporal del controlador Microsoft Print to PDF y requiere permiso para administrar esa cola.
+
+```powershell
+npm.cmd run check
+npm.cmd run dist:win -- --config.directories.output=artifacts/restaurant-44-review
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/test-print-windows.ps1 -Executable "artifacts/restaurant-44-review/win-unpacked/MesaCloud Local.exe" -FullSuite
+```
+
+## Informe histórico · Entrega 4.3 · 0.4.0-alpha.3
 
 Se partió del commit `f88bc60` con Git limpio. Antes de editar pasaron las 79 pruebas Vitest y los 13 escenarios Electron de la 4.2. Las ejecuciones posteriores usaron perfiles temporales independientes del restaurante de desarrollo. [Registro de partida](artifacts/kds-baseline.log)
 

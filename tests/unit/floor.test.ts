@@ -126,7 +126,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   db.close();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 it('organiza áreas y mesas, reserva nombres por área y conserva referencias desactivadas', () => {
   configure();
