@@ -63,11 +63,11 @@ export function isAuthorizedLanIpv4(address: string): boolean {
   const octets = match.slice(1).map(Number);
   if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
   const [a, b, c, d] = octets as [number, number, number, number];
+  if (a === 0 || (a === 255 && b === 255 && c === 255 && d === 255)) return false;
   if (a === 127) return b === 0 && c === 0 && d >= 1 && d <= 254;
-  if (d === 0 || d === 255) return false;
-  if (a === 10) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
+  if (a === 10) return !(b === 0 && c === 0 && d === 0) && !(b === 255 && c === 255 && d === 255);
+  if (a === 172 && b >= 16 && b <= 31) return !(c === 0 && d === 0) && !(c === 255 && d === 255);
+  if (a === 192 && b === 168) return d !== 0 && d !== 255;
   return false;
 }
 
@@ -87,14 +87,11 @@ export const lanAddressSchema = z
 export const lanConfigInputSchema = z
   .object({
     enabled: z.boolean(),
-    port: lanPortSchema,
-    bindAddresses: z.array(lanAddressSchema).max(16),
+    port: z.number(),
+    bindAddresses: z.array(z.string().trim().max(45)).max(16),
     expectedVersion: z.number().int().nonnegative(),
   })
-  .strict()
-  .refine((val) => !val.enabled || val.bindAddresses.length > 0, {
-    message: 'Selecciona al menos una interfaz privada autorizada para activar la red local.',
-  });
+  .strict();
 
 export type LanConfigInput = z.infer<typeof lanConfigInputSchema>;
 
@@ -180,6 +177,7 @@ export interface NetworkInterfaceInfo {
   netmask: string;
   cidr: string;
   kind: 'private' | 'loopback' | 'blocked';
+  virtual?: boolean;
   reason?: string;
 }
 

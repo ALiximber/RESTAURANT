@@ -3,7 +3,9 @@ import { AppError } from '../domain/errors';
 import {
   deviceDecisionSchema,
   firewallCommandSchema,
+  isAuthorizedLanIpv4,
   lanConfigInputSchema,
+  lanPortSchema,
   type FirewallStatus,
   type LanAccessLogEntry,
   type LanAdminStatus,
@@ -219,7 +221,28 @@ export class LanService {
   async configure(context: string, input: unknown): Promise<LanAdminStatus> {
     const actor = this.options.auth.require(context, 'lan.manage');
     const parsed = lanConfigInputSchema.parse(input);
+    const portCheck = lanPortSchema.safeParse(parsed.port);
+    if (!portCheck.success) {
+      throw new AppError(
+        'VALIDATION',
+        portCheck.error.issues[0]?.message ?? 'Usa un puerto HTTPS válido entre 1024 y 65535 (distinto de 5173).',
+      );
+    }
     const uniqueAddresses = Array.from(new Set(parsed.bindAddresses));
+    for (const ip of uniqueAddresses) {
+      if (!isAuthorizedLanIpv4(ip)) {
+        throw new AppError(
+          'VALIDATION',
+          `La dirección ${ip} no es válida. Solo se permiten direcciones IPv4 privadas de red local o 127.0.0.1.`,
+        );
+      }
+    }
+    if (parsed.enabled && uniqueAddresses.length === 0) {
+      throw new AppError(
+        'VALIDATION',
+        'Selecciona al menos una interfaz autorizada (por ejemplo tu red Wi-Fi/Ethernet o 127.0.0.1) antes de guardar.',
+      );
+    }
     const srv = this.ensureServer();
 
     if (parsed.enabled) {

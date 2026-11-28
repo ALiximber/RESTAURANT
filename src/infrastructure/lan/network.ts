@@ -39,6 +39,10 @@ export function classifyIpv4Address(address: string): { kind: 'private' | 'loopb
 
 export type OsInterfacesMap = NodeJS.Dict<OsInterface[]>;
 
+export function isVirtualAdapterName(name: string): boolean {
+  return /vethernet|wsl|hyper-v|docker|vbox|virtualbox|vmware|tailscale|zerotier|hamachi|loopback/i.test(name);
+}
+
 export function discoverNetworkInterfaces(provider: () => OsInterfacesMap = networkInterfaces): NetworkInterfaceInfo[] {
   const raw = provider();
   const list: NetworkInterfaceInfo[] = [];
@@ -47,12 +51,14 @@ export function discoverNetworkInterfaces(provider: () => OsInterfacesMap = netw
     for (const entry of entries) {
       if (entry.family !== 'IPv4') continue;
       const classification = classifyIpv4Address(entry.address);
+      const virtual = classification.kind === 'private' && isVirtualAdapterName(name);
       list.push({
         name,
         address: entry.address,
         netmask: entry.netmask,
         cidr: entry.cidr ?? `${entry.address}/24`,
         kind: classification.kind,
+        ...(virtual ? { virtual: true } : {}),
         ...(classification.reason ? { reason: classification.reason } : {}),
       });
     }
@@ -68,8 +74,9 @@ export function discoverNetworkInterfaces(provider: () => OsInterfacesMap = netw
     });
   }
   return list.sort((left, right) => {
-    const order = { private: 0, loopback: 1, blocked: 2 };
-    return order[left.kind] - order[right.kind] || left.name.localeCompare(right.name) || left.address.localeCompare(right.address);
+    const rank = (item: NetworkInterfaceInfo) =>
+      item.kind === 'private' && !item.virtual ? 0 : item.kind === 'loopback' ? 1 : item.kind === 'private' ? 2 : 3;
+    return rank(left) - rank(right) || left.name.localeCompare(right.name) || left.address.localeCompare(right.address);
   });
 }
 

@@ -1,6 +1,6 @@
-import { createServer } from 'vite';
+import { createServer, build as buildVite } from 'vite';
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync, watch } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import electron from 'electron';
@@ -79,6 +79,7 @@ async function shutdown(code = 0) {
 try {
   observed = sourceSnapshot();
   await buildElectron();
+  if (!existsSync('dist/renderer/index.html')) await buildVite();
   await server.listen();
   const response = await fetch(env.MESACLOUD_DEV_URL, { signal: AbortSignal.timeout(15000) });
   if (!response.ok || !(await response.text()).includes('/src/renderer/main.tsx')) throw new Error('Vite no entregó la entrada del renderer.');

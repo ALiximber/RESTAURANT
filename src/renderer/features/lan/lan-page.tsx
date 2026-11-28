@@ -115,9 +115,33 @@ export function LanPage({
     });
   }
 
+  function handleToggleEnabled(checked: boolean) {
+    setDirty(true);
+    setEnabled(checked);
+    if (checked && selectedIps.length === 0 && state) {
+      const physicalPrivate = state.interfaces
+        .filter((i) => i.kind === 'private' && !i.virtual)
+        .map((i) => i.address);
+      const loopback = state.interfaces.find((i) => i.address === '127.0.0.1')?.address;
+      const defaults = [...physicalPrivate, ...(loopback ? [loopback] : [])];
+      if (defaults.length > 0) {
+        setSelectedIps(Array.from(new Set(defaults)));
+      }
+    }
+  }
+
   function handleSaveForm(event: FormEvent) {
     event.preventDefault();
     if (!state) return;
+    if (enabled && selectedIps.length === 0) {
+      setError('Marca al menos una interfaz autorizada (por ejemplo Wi-Fi o Loopback 127.0.0.1) para activar la red local.');
+      return;
+    }
+    const numericPort = Number(port);
+    if (!Number.isInteger(numericPort) || numericPort < 1024 || numericPort > 65535 || numericPort === 5173) {
+      setError('Ingresa un puerto HTTPS entero entre 1024 y 65535 (el puerto 5173 está reservado para desarrollo).');
+      return;
+    }
     if (state.enabled && !enabled) {
       setConfirmDisable(true);
       return;
@@ -221,10 +245,7 @@ export function LanPage({
                     <input
                       type="checkbox"
                       checked={enabled}
-                      onChange={(e) => {
-                        setDirty(true);
-                        setEnabled(e.target.checked);
-                      }}
+                      onChange={(e) => handleToggleEnabled(e.target.checked)}
                     />
                     <span className="lan-check-body">
                       <strong>Habilitar servidor LAN en este equipo principal</strong>
@@ -264,7 +285,9 @@ export function LanPage({
                           <small>
                             {iface.cidr} ·{' '}
                             {iface.kind === 'private'
-                              ? 'Red local privada (RFC 1918)'
+                              ? iface.virtual
+                                ? 'Adaptador virtual del equipo (WSL / Hyper-V — usa Wi-Fi o Ethernet para tablets)'
+                                : 'Red local privada recomendada (RFC 1918)'
                               : 'Pruebas locales en este mismo equipo (Loopback)'}
                           </small>
                         </span>
