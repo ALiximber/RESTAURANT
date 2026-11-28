@@ -2,6 +2,15 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type DesktopApi } from '../shared/contracts';
 
 const api: DesktopApi = Object.freeze({
+  lanStatus:()=>ipcRenderer.invoke(IPC.lanStatus),
+  lanConfigure:(input:Parameters<DesktopApi['lanConfigure']>[0])=>ipcRenderer.invoke(IPC.lanConfigure,input),
+  lanStartPairing:()=>ipcRenderer.invoke(IPC.lanStartPairing),
+  lanCancelPairing:()=>ipcRenderer.invoke(IPC.lanCancelPairing),
+  lanAuthorizeDevice:(input:Parameters<DesktopApi['lanAuthorizeDevice']>[0])=>ipcRenderer.invoke(IPC.lanAuthorizeDevice,input),
+  lanRevokeDevice:(input:Parameters<DesktopApi['lanRevokeDevice']>[0])=>ipcRenderer.invoke(IPC.lanRevokeDevice,input),
+  lanRotateTls:()=>ipcRenderer.invoke(IPC.lanRotateTls),
+  lanExportCa:()=>ipcRenderer.invoke(IPC.lanExportCa),
+  lanFirewall:(input:Parameters<DesktopApi['lanFirewall']>[0])=>ipcRenderer.invoke(IPC.lanFirewall,input),
   kdsAlerts:(input:Parameters<DesktopApi['kdsAlerts']>[0])=>ipcRenderer.invoke(IPC.kdsAlerts,input),
   openKitchen:()=>ipcRenderer.invoke(IPC.openKitchen),
   onKitchenChange:(listener:()=>void)=>{const notify=()=>listener();ipcRenderer.on('kds:changed',notify);return ()=>{ipcRenderer.removeListener('kds:changed',notify);};},

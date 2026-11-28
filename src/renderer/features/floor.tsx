@@ -411,12 +411,15 @@ export function FloorPage({ identity, onOrder }: { identity: Identity; onOrder: 
       }
     }
     void fetchPlan();
+    const off = desktop().onKitchenChange(() => void fetchPlan());
     const tick = setInterval(() => void fetchPlan(), 15000);
     return () => {
       live = false;
+      off();
       clearInterval(tick);
     };
   }, [revision]);
+  const retryCmd = useRef<{ requestId: string; action: FloorAction } | null>(null);
   function show(value: Editor) {
     fail('');
     edit(value);
@@ -438,7 +441,13 @@ export function FloorPage({ identity, onOrder }: { identity: Identity; onOrder: 
   }
   const save: Submit = (action) =>
     void run(async () => {
-      unwrap(await desktop().floorWrite({ requestId: crypto.randomUUID(), action }));
+      const cmd =
+        retryCmd.current && JSON.stringify(retryCmd.current.action) === JSON.stringify(action)
+          ? retryCmd.current
+          : { requestId: crypto.randomUUID(), action };
+      retryCmd.current = cmd;
+      unwrap(await desktop().floorWrite(cmd));
+      retryCmd.current = null;
       if (action.type === 'area') select(action.id);
       edit(null);
     });

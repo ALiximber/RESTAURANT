@@ -44,13 +44,14 @@ El esquema 8 conserva la protección de las escrituras de caja, las sesiones abi
 - **4.3 · Cocina digital.** Disponible para revisión en `0.4.0-alpha.3`. Incluye pantalla de cocina simultánea al POS en un mismo equipo, estaciones opcionales, avisos locales, tiempos persistidos y acciones individuales o agrupadas.
 - **4.4 · División avanzada.** Implementada en la versión de desarrollo `0.4.0`. Incluye subcuentas por cantidades o por importe igual, pagos mixtos, comprobantes individuales y unión de dos servicios con cierre coordinado. Los resultados de recuperación, migración y conciliación están en [TESTING.md](TESTING.md).
 
-## Fase 5 — administración
+## Fase 5 — red local e integración interna
 
-Caja, ingresos/retiros, corte verificable, inventario y movimientos, reportes sobre datos reales, usuarios y auditoría consultable. Recetas se integrarán después de validar inventario manual.
+- **5.1 · Infraestructura de red local segura.** Implementada para revisión en `0.5.0-alpha.1` (esquema 13). Servidor HTTPS/WSS deshabilitado por defecto, activación exclusiva del propietario por interfaz privada RFC 1918, PKI local verificable (`mesacloud-local-ca.crt` + certificado hoja SAN), emparejamiento autorizado en dos pasos, sesiones individuales por usuario, revocación inmediata, WebSockets autenticados post-commit, reconexión con recuperación de estado, reintentos idempotentes (`operationId` + `requestId`) y regla controlada de Firewall de Windows en perfil `Private` (`LocalSubnet`).
+- [ ] Entregas posteriores (5.2+): experiencia dedicada multi-dispositivo ampliada y pruebas físicas en parque heterogéneo de tablets.
 
-## Fase 6 — red local
+## Fase 6 — administración ampliada
 
-API LAN opcional, HTTPS con certificado instalado/confiable, emparejamiento, permisos de dispositivo, WebSocket autenticado, recuperación tras desconexión y control de versiones. Probar con dispositivos reales en LAN sin internet. Firewall con alcance de red privada, nunca exposición pública.
+Ingresos/retiros, corte verificable ampliado, inventario y movimientos, reportes sobre datos reales y recetas después de validar inventario manual.
 
 ## Fase 7 — producto distribuible
 

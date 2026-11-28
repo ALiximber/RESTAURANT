@@ -1,4 +1,4 @@
-﻿# Seguridad de MesaCloud Local 0.2.1
+# Seguridad de MesaCloud Local 0.5.0-alpha.1
 
 ## Controles implementados
 
@@ -25,6 +25,8 @@ La auditoría completa conserva 12 entradas altas derivadas de picomatch en herr
 - Falta configurar y probar una firma Authenticode comercial válida, hospedaje HTTPS, credenciales protegidas y matriz de Windows limpio. No hay claves privadas comerciales en el repositorio.
 - La API node:sqlite del runtime seleccionado sigue siendo experimental. Validar cada cambio de runtime/migración.
 - El permiso `cash.work` controla la consulta y operación de caja. `cash.supervise` habilita correcciones y movimientos manuales con motivo. La preparación de actualizaciones comprueba los pedidos, los turnos abiertos y las escrituras en curso.
-- TLS/dispositivos antes de LAN; licencias offline aún pendientes. No hay procesamiento bancario ni facturación fiscal implementados.
+- El permiso `lan.manage` (exclusivo del propietario) controla la activación del servidor LAN, la selección de interfaces privadas RFC 1918, el emparejamiento y revocación de dispositivos, la rotación de certificados y la autorización explícita de la regla privada de Firewall de Windows.
+- En modalidad LAN se exige TLS ≥ 1.2 con validación activa (`rejectUnauthorized: true`) frente a la CA raíz de la instalación (`mesacloud-local-ca.crt`), doble credencial (dispositivo emparejado autorizado + sesión individual por usuario), verificación de `Origin`/`Sec-Fetch-Site`, token CSRF en tiempo constante para sesiones de navegador, lista blanca estricta de operaciones operativas sin exponer SQLite ni rutas del sistema, limitación de intentos en `lan_throttle` y bitácora sin secretos en `lan_access_log`. Consulta [ADR 003](decisions/003-lan-security.md) y [configuración LAN](LAN_SETUP.md).
+- Licencias offline aún pendientes. No hay procesamiento bancario ni facturación fiscal implementados.
 
 No se publicó el proyecto ni se modificó la instalación operativa del usuario durante las pruebas.

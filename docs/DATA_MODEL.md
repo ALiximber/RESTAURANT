@@ -42,6 +42,12 @@ El efectivo esperado suma fondo inicial, efectivo aplicado e ingresos y resta re
 
 La corrección completa registra una nueva fila por el importe opuesto, conserva el original y reconoce el saldo que vuelve a quedar pendiente. Una anulación indica un error de captura. Una devolución manual indica que el operador ya devolvió el dinero por el medio correspondiente. Si el turno original cerró, un supervisor registra la corrección en un turno abierto y el corte anterior conserva sus cifras. La sesión receptora debe tener suficiente efectivo para las salidas.
 
+## Migración 013 · red local segura (LAN)
+
+El respaldo verificado del esquema 12 precede a la migración 013. Se añade el permiso `lan.manage` asignado únicamente al rol `owner`. `lan_config` conserva si el servidor LAN está habilitado (`0` por defecto), el puerto TCP (`1024..65535`, distinto de `5173`), la lista JSON de direcciones IPv4 autorizadas y la versión optimista. `lan_pairing_window` almacena únicamente el resumen SHA-256 y vencimiento de una ventana temporal de emparejamiento.
+
+`lan_device` identifica cada dispositivo secundario con UUID, nombre, estado (`pending`, `active`, `revoked`), código corto de verificación visual, resumen SHA-256 de enrolamiento de un solo uso (`enrollment_digest`), resumen SHA-256 del secreto persistente (`secret_digest`), IP solicitante/reciente y marcas de auditoría. Al revocar un dispositivo se anulan `enrollment_digest` y `secret_digest`. `lan_throttle` limita intentos por IP y globales; `lan_operation` registra identificadores de idempotencia de transporte (`operationId`) vinculados a dispositivo, actor, canal y huella del contenido; `lan_access_log` registra accesos y rechazos sin contraseñas ni secretos.
+
 ## Diseño para próximas migraciones — no implementado
 
 | Dominio | Entidades y relaciones previstas |

@@ -1,4 +1,45 @@
-# Informe de revisión · Entrega 4.4 · 0.4.0
+# Informe de revisión · Entrega 5.1 · 0.5.0-alpha.1
+
+La revisión partió del commit `54ddd7f` (`0.4.0`, esquema 12) con el árbol de Git limpio y 99/99 pruebas de Vitest aprobadas como línea base. Se diseñó e implementó la infraestructura de red local segura (esquema 13) manteniendo SQLite exclusivamente en el equipo principal.
+
+**Dictamen.** La Entrega 5.1 cumple los criterios de aceptación para `0.5.0-alpha.1` en Windows x64: servidor LAN deshabilitado por defecto, activación exclusiva del propietario sobre interfaces privadas autorizadas, PKI local con validación TLS activa, emparejamiento y revocación de dispositivos, sesiones y permisos por rol, propagación en tiempo real por WebSockets autenticados después del commit, reconexión e idempotencia sin depender de internet.
+
+| Verificación final | Resultado |
+| --- | --- |
+| TypeScript, Vite y NSIS Windows x64 (`--publish never`) | Aprobados. [Registro de compilación](artifacts/lan-51-build.log) |
+| Vitest con SQLite y runtime de Electron | **106 pruebas aprobadas** en 9 archivos, 0 fallidas. [Registro](artifacts/lan-51-check.log) |
+| Electron desde la compilación (Playwright) | **17 escenarios aprobados**, 0 fallidos. Incluye navegador secundario conectado por HTTPS/WSS. [Registro](artifacts/lan-51-e2e.log) |
+| Ejecutable empaquetado Windows (`MesaCloud Local.exe`) | **17 escenarios aprobados**, 0 fallidos. Verifica TLS, emparejamiento, tiempo real sin internet y revocación sobre el binario final. [Registro](artifacts/lan-51-packaged.log) |
+| Dependencias de producción (`npm.cmd audit --omit=dev`) | **0 vulnerabilidades** reportadas. |
+
+### Cobertura de los 20 requisitos de prueba LAN
+
+| Área probada | Evidencia reproducible |
+| --- | --- |
+| 1–2. Deshabilitada por defecto, activación del propietario e interfaces | `lan_config.enabled = 0` en bases nuevas y migradas desde esquema 12. Anónimo, mesero, cajero, cocinero y gerente reciben rechazo (`UNAUTHENTICATED` / `FORBIDDEN`). Se bloquean `0.0.0.0`, IPs públicas, CGNAT y APIPA. Al escuchar solo en `127.0.0.1`, la interfaz no autorizada `127.0.0.2` rechaza la conexión en el socket del sistema operativo. [Pruebas LAN](tests/unit/lan.test.ts) |
+| 3–4. Emparejamiento, límites y revocación | Ventana temporal de 10 min con código almacenado solo como SHA-256; 5 intentos inválidos activan `RATE_LIMIT` (`429`). Dispositivo `pending` no opera hasta autorización del propietario; el token de enrolamiento se consume una sola vez. Revocar el dispositivo o desactivar LAN cierra al instante sesiones y WebSockets (`4003`). |
+| 5–7 y 19. Autenticación, permisos, origen, CSRF y aislamiento SQLite | Sesiones individuales por empleado (`lan:<sessionId>`). Cocina carece de acceso a POS, pedidos y caja; un mesero no lee ni recibe eventos de pedidos de otro mesero; operaciones administrativas y rutas arbitrarias (`/../data/mesacloud.sqlite`, `sqlite:raw`, `lanConfigure`, `saveUser`) devuelven `403`/`404`. `Origin` inválido, `Sec-Fetch-Site: cross-site` y ausencia de `X-MesaCloud-CSRF` en cookies son rechazados y auditados en `lan_access_log`. |
+| 8–9. Cifrado TLS y validación estricta de certificados | HTTP plano es rechazado. Conectar con `rejectUnauthorized: true` sin la CA de la instalación, con una CA ajena o hacia un nombre fuera de `subjectAltName` falla en el handshake TLS. Conectar con `mesacloud-local-ca.crt` a la IP SAN autorizada aprueba, incluso tras rotar el certificado hoja. |
+| 10–11. WebSockets autenticados post-commit y reconexión | El handshake `WSS` rechaza clientes sin dispositivo o sin sesión válida. Un trigger que aborta la transacción SQLite demuestra que no se emiten eventos en rollbacks. Tras desconectar y reconectar, el cliente detecta saltos en `seq` / `serverBootId` y reconcilia el estado. |
+| 12–15. Reintentos idempotentes, sin internet, reinicio y concurrencia | Reenviar el mismo `operationId` y `requestId` no duplica líneas, comandas, aperturas ni cobros; reutilizar `operationId` con otro contenido devuelve `CONFLICT`. Con el servidor detenido, el cliente declara operación no confirmada (`confirmed: false`) y conserva `operationId` para recuperarse al reiniciar el servidor principal (`restoreIfEnabled()`). Dos tablets compitiendo por abrir la misma mesa producen exactamente un éxito y un conflicto. |
+| 16–18 y Firewall. Pedidos, comandas, cobros y Firewall privado | Flujo completo por LAN: apertura de mesa, alta de productos, dos comandas incrementales, avance en KDS a `Listo`, entrega por mesero, división de cuenta en 2 partes iguales, liquidación en caja y liberación automática de mesa. `WindowsFirewallManager` restringe la regla a `-Profile Private` y `-RemoteAddress LocalSubnet` sin desactivar el firewall, y la migración 12 → 13 genera y verifica el respaldo previo. |
+| 20. Escenario integral sobre ejecutable Windows | El propietario activa LAN desde la interfaz, exporta la CA raíz y genera el código. Un navegador Microsoft Edge independiente (con red externa bloqueada) valida el pin SPKI TLS, solicita emparejamiento, es autorizado en el equipo principal, obliga el cambio de contraseña temporal de `elena.sala`, abre `T-01`, agrega `Taco LAN` y envía comanda; **Cocina** en el equipo principal la marca **Listo**, la tablet recibe el cambio en tiempo real por `WSS`, marca **Entregado** y al revocar el equipo vuelve de inmediato a la pantalla de emparejamiento. [Escenario E2E](tests/e2e/desktop.spec.ts) |
+
+### Instalador de revisión Windows x64
+
+- Archivo: `artifacts/lan-51-review/MesaCloud-Local-0.5.0-alpha.1-Setup.exe`
+- Tamaño: `125477429` bytes
+- SHA-256: `D207C44A241E4987FFDDC6002878C11FE025C4B3B5260A73A2FB7AEBFCF7EB0A`
+- Generado con `--publish never`; sin publicación comercial ni modificación de la instalación real del usuario.
+
+```powershell
+npm.cmd run check
+npm.cmd run dist:win -- --config.directories.output=artifacts/lan-51-review
+$env:MESACLOUD_PACKAGED_EXE = (Resolve-Path "artifacts/lan-51-review/win-unpacked/MesaCloud Local.exe").Path
+node scripts/test-packaged.mjs
+```
+
+## Informe histórico · Entrega 4.4 · 0.4.0
 
 La revisión partió de `e25d8e1` con el esquema 11. La línea base tuvo 86 pruebas de unidad e integración aprobadas y 13 de 14 escenarios de escritorio aprobados. En el escenario fallido, el formulario de corrección de cocina se abrió con la versión anterior de una línea que estaba pasando a preparación. La vista ahora recupera el estado confirmado al finalizar la escritura. El escenario espera el indicador **En preparación** antes de editar. [Registro de partida](artifacts/split-baseline.log)
 

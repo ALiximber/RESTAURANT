@@ -38,7 +38,7 @@ export interface SystemStatus {
   integrity: 'ok';
   journalMode: string;
   installationId: string;
-  networkEnabled: false;
+  networkEnabled: boolean;
   restaurant: Restaurant | null;
 }
 export type ErrorCode = 'VALIDATION' | 'CONFLICT' | 'INTERNAL' | 'FORBIDDEN' | 'UNAUTHENTICATED' | 'RATE_LIMIT' | 'PASSWORD_CHANGE_REQUIRED';
@@ -50,7 +50,17 @@ import type {SalesQuery,SaleRow,ReceiptDetail,Dashboard,PrintJob,PrintSettings,J
 import type {AlertPreference,Board,BoardQuery,Mapping,MappingQuery,KitchenConfig,ReadySummary} from './kitchen';
 import type {PrepAction, PrepPage, PrepEvent, PrepQuery} from './preparation';
 import type {FloorPlan,FloorCommand} from './floor';
+import type {FirewallStatus,LanAdminStatus,LanConfigInput,PairingStartResult,RootCaExport} from './lan';
 export interface DesktopApi {
+ lanStatus():Promise<Result<LanAdminStatus>>;
+ lanConfigure(input:LanConfigInput):Promise<Result<LanAdminStatus>>;
+ lanStartPairing():Promise<Result<PairingStartResult>>;
+ lanCancelPairing():Promise<Result<LanAdminStatus>>;
+ lanAuthorizeDevice(input:{deviceId:string;expectedVersion:number}):Promise<Result<LanAdminStatus>>;
+ lanRevokeDevice(input:{deviceId:string;expectedVersion:number}):Promise<Result<LanAdminStatus>>;
+ lanRotateTls():Promise<Result<LanAdminStatus>>;
+ lanExportCa():Promise<Result<RootCaExport>>;
+ lanFirewall(input:{action:'apply'|'remove';approved:true}):Promise<Result<FirewallStatus>>;
  openKitchen():Promise<Result<void>>;
  onKitchenChange(listener:()=>void):()=>void;
  kdsAlerts(input:AlertPreference):Promise<Result<void>>;
@@ -98,4 +108,4 @@ export interface DesktopApi {
   installUpdate(input: { version: string; approved: true }): Promise<Result<UpdateState>>;
   setUpdateChannel(input: UpdateChannel): Promise<Result<UpdateState>>;
 }
-export const IPC = { kdsAlerts:'kds:alerts',openKitchen:'kds:open',kdsBoard:'kds:board',kdsMappings:'kds:mappings',kdsConfigure:'kds:configure',kdsSummary:'kds:summary',prepPage:'prep:page',prepEvents:'prep:events',prepWrite:'prep:write', floorPlan:'floor:plan',floorWrite:'floor:write', salesHistory:'receipts:salesHistory',receipt:'receipts:receipt',dashboard:'receipts:dashboard',printConfig:'receipts:printConfig',savePrintConfig:'receipts:savePrintConfig',printReceipt:'receipts:printReceipt', cashDesk:'cash:desk',checkout:'cash:checkout',splitBill:'cash:split',cashWrite:'cash:write',posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;
+export const IPC = { lanStatus:'lan:status',lanConfigure:'lan:configure',lanStartPairing:'lan:pairStart',lanCancelPairing:'lan:pairCancel',lanAuthorizeDevice:'lan:authorizeDevice',lanRevokeDevice:'lan:revokeDevice',lanRotateTls:'lan:rotateTls',lanExportCa:'lan:exportCa',lanFirewall:'lan:firewall',kdsAlerts:'kds:alerts',openKitchen:'kds:open',kdsBoard:'kds:board',kdsMappings:'kds:mappings',kdsConfigure:'kds:configure',kdsSummary:'kds:summary',prepPage:'prep:page',prepEvents:'prep:events',prepWrite:'prep:write', floorPlan:'floor:plan',floorWrite:'floor:write', salesHistory:'receipts:salesHistory',receipt:'receipts:receipt',dashboard:'receipts:dashboard',printConfig:'receipts:printConfig',savePrintConfig:'receipts:savePrintConfig',printReceipt:'receipts:printReceipt', cashDesk:'cash:desk',checkout:'cash:checkout',splitBill:'cash:split',cashWrite:'cash:write',posCatalog:'pos:catalog',orderHistory:'pos:history',getOrder:'pos:read',changeOrder:'pos:write', catalog: 'catalog:list', saveCategory: 'catalog:category', saveProduct: 'catalog:product', status: 'system:status', saveRestaurant: 'restaurant:save', authState: 'auth:state', bootstrap: 'auth:bootstrap', login: 'auth:login', logout: 'auth:logout', listUsers: 'users:list', saveUser: 'users:save', changePassword: 'auth:password', recoverOwner: 'auth:recover', rotateRecovery: 'auth:rotate-recovery', listAudit: 'audit:list', updateStatus: 'updates:status', checkUpdates: 'updates:check', downloadUpdate: 'updates:download', installUpdate: 'updates:install', setUpdateChannel: 'updates:channel' } as const;

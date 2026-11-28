@@ -1,4 +1,16 @@
-﻿# Arquitectura
+# Arquitectura
+
+## Infraestructura de red local segura en el esquema 13 (Fase 5.1)
+
+El servidor LAN permanece **deshabilitado por defecto** (`lan_config.enabled = 0`) y solo una cuenta con permiso `lan.manage` (`owner`) puede activarlo, configurar el puerto (`1024..65535`, excluyendo `5173`) o elegir las interfaces IPv4 autorizadas. El módulo de red rechaza direcciones comodín (`0.0.0.0`, `::`), públicas, CGNAT (`100.64.0.0/10`) y APIPA (`169.254.0.0/16`), admitiendo únicamente rangos privados RFC 1918 y `127.0.0.1` cuando el propietario la selecciona explícitamente. Se instancia un `https.Server` independiente por cada IP autorizada y se comprueba en cada conexión que `remoteAddress` pertenezca a la misma subred IPv4.
+
+No existe base de datos secundaria en tablets ni replicación entre pares: toda operación entra a la instancia principal mediante `OperationGate` → `LocalApi` → `FoundationService` / `AuthService` sobre la misma conexión SQLite (`BEGIN IMMEDIATE`, WAL, `synchronous = FULL`). El transporte LAN expone únicamente la lista blanca operativa (`authState`, `login`, `logout`, `changePassword`, `status` saneado sin rutas ni `installationId`, `posCatalog`, `floorPlan`, `floorWrite`, `getOrder`, `orderHistory`, `changeOrder`, `prepPage`, `prepEvents`, `prepWrite`, `kdsBoard`, `kdsSummary`, `kdsAlerts`, `cashDesk`, `checkout`, `splitBill`, `cashWrite`, `salesHistory`, `receipt`, `dashboard`, `printReceipt`). Quedan bloqueados en LAN el alta inicial, la recuperación del propietario, usuarios, catálogo, restaurante, reglas de cocina, impresoras, auditoría, actualizador y la propia administración LAN.
+
+`LocalPkiStore` mantiene en `userData/tls/` una CA raíz ECDSA P-256 por instalación (`CA:TRUE, pathlen:0`) y emite certificados hoja (`CA:FALSE`, `serverAuth`, vigencia de 365 días, `subjectAltName` con las IPs autorizadas). La validación TLS (`rejectUnauthorized: true`, `TLSv1.2` mínimo) nunca se deshabilita. La conexión secundaria solo se considera autenticada cuando el dispositivo instala `mesacloud-local-ca.crt` y verifica su huella SHA-256.
+
+El acceso remoto exige dos capas independientes: (1) credencial persistente de dispositivo (`lan_device.status = 'active'`, obtenida tras ventana temporal de emparejamiento con código en SHA-256, aprobación explícita del propietario en el equipo principal y canje único de `enrollment_digest` por `secret_digest` comparado con `timingSafeEqual`) y (2) sesión individual en memoria por usuario (`AuthService` bajo contexto `lan:<sessionId>`). Las peticiones de navegador exigen `Origin` autorizado, `Sec-Fetch-Site` compatible, cookies `__Host-` (`Secure; HttpOnly; SameSite=Strict`) y cabecera `X-MesaCloud-CSRF`. `lan_throttle` limita intentos por IP y globales; `lan_operation` garantiza idempotencia por `operationId` ante cortes de red; `lan_access_log` registra actividad sin secretos.
+
+El canal `WSS` (`/api/lan/v1/ws`) exige dispositivo activo y sesión válida antes de completar `101 Switching Protocols`. `KitchenChanges` emite señales con secuencia monotónica (`seq`) únicamente después del `COMMIT` de SQLite, sin importes ni datos de otros meseros; `LanServer` filtra cada evento por rol y propiedad del pedido antes de enviarlo. Al revocar un dispositivo o desactivar LAN se cierran de inmediato sus sesiones y sockets. El gestor de Firewall de Windows actúa solo bajo confirmación explícita del propietario y restringe la regla `MesaCloudLocal-LAN-In` a `Profile=Private`, `RemoteAddress=LocalSubnet`, puerto, IPs privadas autorizadas y ejecutable local. Ver [ADR 003](docs/decisions/003-lan-security.md) y [guía LAN](docs/LAN_SETUP.md).
 
 ## División y cierre de servicio en el esquema 12
 
@@ -109,4 +121,4 @@ El actualizador usa una sesión de red propia y un proveedor generic HTTPS. Exig
 
 ## Evolución pendiente
 
-Siguen pendientes LAN, el consumidor de outbox, la sincronización cloud, las licencias y la restauración general. LAN requerirá TLS, emparejamiento y autorización por dispositivo.
+Siguen pendientes entregas posteriores de clientes secundarios (5.2+), inventario y reportes administrativos ampliados, el consumidor de outbox, la sincronización cloud, las licencias y la restauración general.

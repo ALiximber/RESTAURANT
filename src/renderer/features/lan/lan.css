@@ -1,0 +1,254 @@
+.lan-layout {
+  display: grid;
+  gap: 22px;
+}
+
+.lan-grid-two {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 1020px) {
+  .lan-grid-two {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lan-section {
+  padding: 24px;
+}
+
+.lan-section h2 {
+  font-size: 16px;
+  font-weight: 650;
+  margin: 0 0 6px;
+}
+
+.lan-section > p,
+.lan-muted {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text);
+  opacity: 0.86;
+  margin: 0 0 14px;
+}
+
+.lan-check-list {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.lan-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--canvas);
+  margin: 0;
+  font-weight: 500;
+}
+
+.lan-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.lan-check-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lan-check-body strong {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.lan-check-body small {
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.82;
+}
+
+.lan-url-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.lan-url-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.lan-code-box {
+  margin: 14px 0;
+  padding: 16px;
+  border-radius: 10px;
+  border: 2px solid var(--brand);
+  background: var(--brand-soft);
+  color: var(--text);
+}
+
+.lan-code-box strong {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 22px;
+  letter-spacing: 1.5px;
+  margin: 6px 0;
+}
+
+.lan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.lan-badge-ok {
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-color: transparent;
+}
+
+.lan-badge-warn {
+  background: #fdf2dc;
+  color: #6e4500;
+  border-color: #ecd19a;
+}
+
+:root.dark .lan-badge-warn {
+  background: #3b2d12;
+  color: #ffd98a;
+  border-color: #634b1d;
+}
+
+.lan-badge-danger {
+  background: #fceaea;
+  color: #8f1d1d;
+  border-color: #e9bcbc;
+}
+
+:root.dark .lan-badge-danger {
+  background: #3b1d20;
+  color: #ffb8b8;
+  border-color: #662d33;
+}
+
+.lan-card-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.lan-device-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 15px 16px;
+  background: var(--canvas);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.lan-device-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 210px;
+  flex: 1;
+}
+
+.lan-device-meta strong {
+  font-size: 13px;
+}
+
+.lan-device-meta small,
+.lan-mono {
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.lan-mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.lan-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+}
+
+.lan-table-wrap {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+
+.lan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.lan-table th,
+.lan-table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.lan-table th {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lan-offline-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  margin-bottom: 18px;
+  border-radius: 9px;
+  background: #fceaea;
+  border: 1px solid #e0a8a8;
+  color: #7c1818;
+  font-size: 12px;
+}
+
+:root.dark .lan-offline-strip {
+  background: #3a1c20;
+  border-color: #6b3037;
+  color: #ffc2c2;
+}

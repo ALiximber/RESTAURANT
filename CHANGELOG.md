@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.5.0-alpha.1 · Entrega 5.1
+
+- Servidor HTTPS/WSS de red local deshabilitado por defecto, controlado exclusivamente por el propietario (`lan.manage`) y vinculado únicamente a interfaces IPv4 privadas autorizadas, sin exposición directa a internet ni segunda base de datos.
+- PKI local ECDSA P-256 (`mesacloud-local-ca.crt` y certificado hoja con `subjectAltName` por IP autorizada y rotación administrable), validación TLS obligatoria, restricciones de origen, protección CSRF, límites de intentos (`lan_throttle`) y registro de accesos sin secretos (`lan_access_log`).
+- Emparejamiento de dispositivos secundarios en dos pasos con código efímero y autorización explícita en el equipo principal, credenciales revocables al instante y sesiones individuales por empleado reutilizando `AuthService`, `LocalApi` y `OperationGate`.
+- Canal `WSS` autenticado con notificaciones en tiempo real emitidas únicamente tras confirmar las transacciones SQLite, filtrado por permisos y propiedad del pedido, reconexión automática, detección de desconexión y reintentos idempotentes (`lan_operation` + claves de dominio).
+- Pantalla administrativa **Red local**, emparejamiento para clientes secundarios, estrategia controlada para Firewall de Windows limitada a red privada (`LocalSubnet`) y migración aditiva 013 con respaldo previo verificado.
+
 ## 0.4.0 · Entrega 4.4
 
 - Subcuentas por producto o por partes iguales con desglose de impuestos y descuentos, cambio y pagos mixtos sobre el diario de caja.

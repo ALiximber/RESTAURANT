@@ -11,6 +11,7 @@ import { FoundationService } from '../application/foundation-service';
 import { IPC } from '../shared/contracts';
 import { isTrustedSender, safeAsyncResult } from './security';
 import { AuthService } from '../application/auth-service';
+import { LanService } from '../application/lan-service';
 import { LocalApi } from '../application/local-api';
 import { OperationGate } from '../application/operation-gate';
 import { startPrinting,printerDevices } from './printing';
@@ -54,13 +55,26 @@ else {
     const auth = new AuthService(database);
     const gate = new OperationGate(() => {
       const schema = database?.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version;
-      return schema === 12 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
+      return schema === 13 ? service.preparation.maintenanceBlocker() ?? service.floor.maintenanceBlocker() ?? service.cash.maintenanceBlocker() ?? service.orders.maintenanceBlocker() : 'Esta versión no conoce el estado operativo del esquema actual. No se puede reiniciar para actualizar.';
     });
     const updates = createUpdates(database, gate, Boolean(testProfile), logError);
     app.on('before-quit', updates.stop);
     const devices=printerDevices(()=>mainWindow);
-    const api = new LocalApi(auth, service, updates.service,devices);
-    const mutations: readonly string[] = [IPC.kdsAlerts,IPC.kdsConfigure,IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.splitBill,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
+    const lan = new LanService({
+      db: database,
+      auth,
+      foundation: service,
+      gate,
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      executablePath: process.execPath,
+      rendererDistDir: join(__dirname, '../renderer'),
+      logError,
+    });
+    const api = new LocalApi(auth, service, updates.service, devices, lan);
+    await lan.restoreIfEnabled();
+    app.prependOnceListener('before-quit', () => { void lan.stopRuntime(); });
+    const mutations: readonly string[] = [IPC.lanConfigure,IPC.lanStartPairing,IPC.lanCancelPairing,IPC.lanAuthorizeDevice,IPC.lanRevokeDevice,IPC.lanRotateTls,IPC.lanExportCa,IPC.lanFirewall,IPC.kdsAlerts,IPC.kdsConfigure,IPC.prepWrite,IPC.floorWrite,IPC.savePrintConfig,IPC.printReceipt,IPC.splitBill,IPC.cashWrite, IPC.changeOrder, IPC.saveCategory, IPC.saveProduct, IPC.recoverOwner, IPC.rotateRecovery, IPC.bootstrap, IPC.login, IPC.logout, IPC.saveRestaurant, IPC.saveUser, IPC.changePassword, IPC.setUpdateChannel, IPC.downloadUpdate];
 
     let kitchenWindow:BrowserWindow|undefined;
     function trustedWindow(contents:Electron.WebContents|null){return !!contents && (contents===mainWindow?.webContents || contents===kitchenWindow?.webContents) && isTrustedSender(contents.getURL(),rendererUrl,true);}
@@ -70,7 +84,7 @@ else {
       for(const win of [mainWindow,kitchenWindow]){
         if(!win||win.isDestroyed()||!trustedWindow(win.webContents))continue;
         const user=auth.state(String(win.webContents.id)).identity;
-        if(!user||user.user.mustChangePassword||!(user.permissions.includes('prep.read')||user.permissions.includes('orders.work')))continue;
+        if(!user||user.user.mustChangePassword||!(user.permissions.includes('prep.read')||user.permissions.includes('orders.work')||user.permissions.includes('floor.read')||user.permissions.includes('cash.work')))continue;
         if(orderId&&user.user.role==='waiter'){try{service.orders.read(orderId,user);}catch{continue;}}
         win.webContents.send('kds:changed');
       }

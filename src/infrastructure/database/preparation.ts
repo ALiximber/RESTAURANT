@@ -35,11 +35,12 @@ export function sentUnits(db: Connection, orderId: string): Record<string, numbe
       .map((r) => [String(r.source), Number(r.n)]),
   );
 }
+import type { LanEventKind } from '../../shared/lan';
 export class Preparation {
   constructor(
     private db: Connection,
     private orders: Orders,
-    private changed: (orderId: string) => void = () => {},
+    private changed: (orderId: string, kind?: LanEventKind) => void = () => {},
   ) {}
   maintenanceBlocker() {
     return this.db
@@ -180,7 +181,15 @@ export class Preparation {
         return orderId;
       })
       .immediate();
-    if (changedOrder) this.changed(changedOrder);
+    if (changedOrder) {
+      const eventKind: LanEventKind =
+        a.type === 'send'
+          ? 'prep.created'
+          : (a.type === 'advance' || a.type === 'group') && a.target === 'ready'
+            ? 'prep.ready'
+            : 'prep.updated';
+      this.changed(changedOrder, eventKind);
+    }
   }
   private record(id: string, actor: Identity, now: string, kind: string, detail: PrepEvent['detail']) {
     this.db

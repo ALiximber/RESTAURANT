@@ -1,6 +1,16 @@
-﻿# MesaCloud Local
+# MesaCloud Local
 
-Aplicación local para restaurantes de México. La versión de desarrollo **0.4.0** integra mesas, comandas, cocina, división de cuentas y caja en un solo equipo Windows.
+Aplicación local para restaurantes de México. La versión de desarrollo **0.5.0-alpha.1** incorpora infraestructura de red local segura (Fase 5.1) sobre los módulos de mesas, comandas, cocina, división de cuentas y caja en Windows, permitiendo conectar dispositivos secundarios internos sin depender de internet y manteniendo SQLite exclusivamente en el equipo principal.
+
+## Entrega 5.1 · red local segura (LAN)
+
+1. Por defecto el servidor LAN está **Deshabilitado**. Entra como **Propietario** en el equipo principal y abre **Administración → Red local**.
+2. Marca **Habilitar servidor LAN en este equipo principal**, confirma el puerto HTTPS (por defecto `8443`), elige únicamente la interfaz privada del restaurante y pulsa **Guardar configuración LAN**. Si Windows bloquea las conexiones entrantes, usa **Autorizar regla en Firewall (red privada)** (alcance exclusivo `Private` y `LocalSubnet`, nunca público).
+3. Pulsa **Exportar certificado raíz (.crt)**, instala `mesacloud-local-ca.crt` en el almacén de confianza de cada tablet o pantalla secundaria y **comprueba que la huella SHA-256 coincida** con la mostrada en el equipo principal. Sin esa verificación la conexión no es confiable; nunca desactives la validación TLS.
+4. Pulsa **Generar código de emparejamiento**, abre la dirección `https://<IP-local>:<puerto>` desde el dispositivo secundario, captura su nombre y el código temporal, verifica en el equipo principal el código de 6 caracteres y pulsa **Autorizar equipo**.
+5. Cada empleado inicia su propia sesión en el dispositivo autorizado. Los pedidos, mesas, comandas y avisos de cocina se propagan en tiempo real tras confirmarse en SQLite. Si se pierde la conexión local o se apaga el equipo principal, el dispositivo secundario muestra el aviso de desconexión y nunca declara guardada una operación sin confirmación del servidor. Desde **Dispositivos conocidos** puedes **Revocar acceso** en cualquier momento.
+
+[Guía de instalación, tablets, firewall y diagnóstico LAN](docs/LAN_SETUP.md) · [Decisiones de seguridad LAN](docs/decisions/003-lan-security.md) · [Resultados de pruebas](TESTING.md)
 
 ## Entrega 4.4 · dividir y cobrar una mesa
 
@@ -106,7 +116,7 @@ npm.cmd run dist:win
 npm.cmd run test:packaged
 ```
 
-Instalador de revisión 4.4 en [MesaCloud Local 0.4.0](artifacts/restaurant-44-review/MesaCloud-Local-0.4.0-Setup.exe). Instalador histórico 3.4 en `artifacts/receipt-34-windows/MesaCloud-Local-0.3.0-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
+Instalador de revisión 5.1 en [MesaCloud Local 0.5.0-alpha.1](artifacts/lan-51-review/MesaCloud-Local-0.5.0-alpha.1-Setup.exe). Instalador histórico 4.4 en [MesaCloud Local 0.4.0](artifacts/restaurant-44-review/MesaCloud-Local-0.4.0-Setup.exe). Instalador histórico 3.4 en `artifacts/receipt-34-windows/MesaCloud-Local-0.3.0-Setup.exe`. El instalador histórico 0.2.1 se conserva en `release/`. Los comandos de empaquetado usan `--publish never`. No se publicó una versión ni se actualizó la instalación real del usuario.
 
 ## Datos y acceso
 
@@ -116,18 +126,19 @@ Pruebas: perfiles aislados. Nunca apuntar automatización al perfil del restaura
 
 Al abrir por primera vez, crear el propietario; no hay credenciales predeterminadas. Una base de 0.1.0 conserva su información y solicita este alta. Guarda fuera del equipo la clave que aparece al crear al propietario. Para una cuenta migrada o para reemplazar una clave, entra como propietario y abre **Cambiar contraseña → Recuperación sin internet**. Desde el acceso, **Recuperar cuenta propietaria** acepta el usuario, la clave y una contraseña nueva cuando existe un único propietario activo. La operación consume la clave y cierra sus sesiones. Después de entrar, genera otra clave. Las sesiones no sobreviven al reinicio.
 
-El renderer no hace peticiones remotas ni abre puertos. Vite escucha en loopback durante desarrollo. Solo el actualizador configurado consulta sus servidores; la operación local no depende de internet. No hay telemetría.
+El renderer de escritorio no hace peticiones a internet ni abre puertos por sí mismo: el servidor HTTPS/WSS de red local permanece deshabilitado hasta que el propietario lo autoriza explícitamente sobre interfaces privadas internas. Vite escucha en loopback durante desarrollo. Solo el actualizador configurado consulta sus servidores; la operación local y LAN no dependen de internet. No hay telemetría.
 
 ## Documentación
 
 - [Desarrollo y comandos](DEVELOPMENT.md)
+- [Guía de red local, tablets, certificados y firewall](docs/LAN_SETUP.md)
 - [Actualizaciones, firmas y configuración pendiente](docs/UPDATES.md)
 - [Sistema de diseño y análisis visual](docs/DESIGN_SYSTEM.md)
-- [Arquitectura](ARCHITECTURE.md) y [modelo de datos](docs/DATA_MODEL.md)
+- [Arquitectura](ARCHITECTURE.md), [decisiones LAN](docs/decisions/003-lan-security.md) y [modelo de datos](docs/DATA_MODEL.md)
 - [Pruebas y evidencia](TESTING.md)
 - [Instalación](docs/INSTALLATION.md) y [seguridad](docs/SECURITY.md)
 - [Plan por fases](ROADMAP.md) y [cambios](CHANGELOG.md)
 
-Inventario, LAN, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
+Entregas posteriores multi-dispositivo (5.2+), inventario, licencias y restauración operativa siguen pendientes. La autenticación local no cifra SQLite ni protege frente a un administrador de Windows que modifique los archivos.
 
 Código privado, sin licencia de redistribución. Revisar licencias y requisitos de distribución antes de comercializar.

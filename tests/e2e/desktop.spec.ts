@@ -1,4 +1,7 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, _electron as electron, chromium, type ElectronApplication, type Page } from '@playwright/test';
+import { createHash, X509Certificate } from 'node:crypto';
+import { createServer as createNetServer } from 'node:net';
+import { connect as tlsConnect } from 'node:tls';
 import { printHtml } from '../../src/shared/thermal';
 import { mkdtemp, rm,writeFile,readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1299,7 +1302,7 @@ test('mantiene sandbox, bloquea entradas inválidas y muestra el tema oscuro', a
   const sandboxedRenderers = await application!.evaluate(({ app }) => app.getAppMetrics().filter(process => process.type === 'Tab').map(process => process.sandboxed));
   expect(sandboxedRenderers.length).toBeGreaterThan(0);
   expect(sandboxedRenderers.every(Boolean)).toBe(true);
-  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['kdsAlerts','openKitchen','onKitchenChange','kdsBoard','kdsMappings','kdsConfigure','kdsSummary','prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','splitBill','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
+  expect(await page.evaluate(() => ({ node: typeof Reflect.get(window, 'require'), api: Object.keys(window.mesaCloud ?? {}) }))).toEqual({ node: 'undefined', api: ['lanStatus','lanConfigure','lanStartPairing','lanCancelPairing','lanAuthorizeDevice','lanRevokeDevice','lanRotateTls','lanExportCa','lanFirewall','kdsAlerts','openKitchen','onKitchenChange','kdsBoard','kdsMappings','kdsConfigure','kdsSummary','prepPage','prepEvents','prepWrite','floorPlan','floorWrite','salesHistory','receipt','dashboard','printConfig','savePrintConfig','printReceipt','cashDesk','checkout','splitBill','cashWrite','posCatalog','orderHistory','getOrder','changeOrder','catalog', 'saveCategory', 'saveProduct', 'getStatus', 'saveRestaurant', 'authState', 'bootstrap', 'login', 'logout', 'listUsers', 'saveUser', 'changePassword', 'recoverOwner', 'rotateRecovery', 'listAudit', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate', 'setUpdateChannel'] });
   const result = await page.evaluate(() => window.mesaCloud!.saveRestaurant({ name: '', address: '', phone: '', timezone: 'America/Mexico_City', expectedVersion: 0 }));
   expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
   const state = await page.evaluate(() => window.mesaCloud!.getStatus());
@@ -1456,4 +1459,197 @@ test('legibilidad, teclado, diálogos y resoluciones con ambos temas', async ({}
   await page.getByRole('button', { name: 'Actualizaciones', exact: true }).click();
   await expect(page.getByText('La distribución de actualizaciones aún no está configurada.', { exact: false })).toBeVisible();
   await checkAccessibility(page);
+});
+
+test('administra LAN segura, empareja una tablet secundaria, propaga comandas en tiempo real sin internet y revoca el dispositivo', async ({}, testInfo) => {
+  const page = await launch();
+  await page.context().setOffline(true);
+
+  const port = await new Promise<number>((resolvePort, rejectPort) => {
+    const s = createNetServer();
+    s.once('error', rejectPort);
+    s.listen(0, '127.0.0.1', () => {
+      const address = s.address();
+      const chosen = typeof address === 'object' && address ? address.port : 0;
+      s.close(() => resolvePort(chosen));
+    });
+  });
+
+  const seeded = await page.evaluate(async () => {
+    const api = window.mesaCloud!;
+    const catId = crypto.randomUUID();
+    const prodId = crypto.randomUUID();
+    const areaId = crypto.randomUUID();
+    const tableId = crypto.randomUUID();
+    const r1 = await api.saveRestaurant({
+      name: 'Restaurante LAN',
+      address: 'Calle Local 10',
+      phone: '',
+      timezone: 'America/Mexico_City',
+      taxBps: 1600,
+      taxIncluded: true,
+      expectedVersion: 0,
+    });
+    const r2 = await api.saveCategory({ id: catId, name: 'Cocina', icon: '🌮', position: 0, active: true, version: 0 });
+    const r3 = await api.saveProduct({
+      id: prodId,
+      categoryId: catId,
+      sku: 'TL01',
+      name: 'Taco LAN',
+      description: '',
+      price: 12000,
+      active: true,
+      available: true,
+      version: 0,
+      image: null,
+      variants: [],
+      extras: [],
+    });
+    const r4 = await api.floorWrite({
+      requestId: crypto.randomUUID(),
+      action: { type: 'area', id: areaId, version: 0, name: 'Terraza', description: '', position: 0, active: true },
+    });
+    const r5 = await api.floorWrite({
+      requestId: crypto.randomUUID(),
+      action: { type: 'table', id: tableId, areaId, version: 0, name: 'T-01', capacity: 4, position: 0, active: true, outOfService: false },
+    });
+    const r6 = await api.saveUser({
+      displayName: 'Elena Sala',
+      username: 'elena.sala',
+      password: 'Temporal-lan-2026!',
+      role: 'waiter',
+      active: true,
+      expectedVersion: 0,
+    });
+    return [r1, r2, r3, r4, r5, r6].every((r) => r.ok);
+  });
+  expect(seeded).toBe(true);
+
+  await page.getByRole('button', { name: 'Red local', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Red local', exact: true })).toBeVisible();
+  await expect(page.getByText('Deshabilitado', { exact: true })).toBeVisible();
+  await checkAccessibility(page);
+
+  await page.getByLabel(/Habilitar servidor LAN/).check();
+  await page.getByLabel('Puerto HTTPS local').fill(String(port));
+  await page.getByLabel(/127\.0\.0\.1/).check();
+  await page.getByRole('button', { name: 'Guardar configuración LAN' }).click();
+  await expect(page.getByText(`https://127.0.0.1:${port}`)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Generar código de emparejamiento' }).click();
+  const pairingCode = (await page.locator('.lan-code-box strong').innerText()).trim();
+  expect(pairingCode).toMatch(/^MC-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await page.screenshot({ path: testInfo.outputPath('lan-administracion.png'), fullPage: true });
+
+  // Verify TLS certificate enforcement directly against the running Electron LAN server:
+  // 1) Unverified connection without installation Root CA MUST fail.
+  const exportedCa = await page.evaluate(() => window.mesaCloud!.lanExportCa());
+  expect(exportedCa.ok).toBe(true);
+  if (!exportedCa.ok) return;
+
+  await expect(
+    new Promise((res, rej) => {
+      const s = tlsConnect({ host: '127.0.0.1', port, rejectUnauthorized: true });
+      s.once('secureConnect', () => { s.destroy(); res(true); });
+      s.once('error', rej);
+    }),
+  ).rejects.toBeDefined();
+
+  // 2) Verified connection with installation Root CA succeeds and yields the server SPKI pin for Chromium.
+  const leafSpkiPin = await new Promise<string>((res, rej) => {
+    const s = tlsConnect({ host: '127.0.0.1', port, ca: exportedCa.data.pem, rejectUnauthorized: true }, () => {
+      const peer = s.getPeerX509Certificate();
+      s.end();
+      if (!peer) { rej(new Error('Sin certificado TLS')); return; }
+      const spkiDer = new X509Certificate(peer.raw).publicKey.export({ type: 'spki', format: 'der' });
+      res(createHash('sha256').update(spkiDer).digest('base64'));
+    });
+    s.once('error', rej);
+  });
+
+  const tabletBrowser = await chromium.launch({
+    channel: 'msedge',
+    args: [`--ignore-certificate-errors-spki-list=${leafSpkiPin}`],
+  });
+  try {
+    const tabletContext = await tabletBrowser.newContext({
+      ignoreHTTPSErrors: false,
+      viewport: { width: 1024, height: 768 },
+    });
+    // Simulate internet loss while local router keeps 127.0.0.1 LAN active.
+    await tabletContext.route('**/*', (route) => {
+      const target = new URL(route.request().url());
+      if (target.hostname !== '127.0.0.1') return route.abort('internetdisconnected');
+      return route.continue();
+    });
+
+    const tablet = await tabletContext.newPage();
+    tablet.on('pageerror', (err) => rendererErrors.push(err.message));
+    await tablet.goto(`https://127.0.0.1:${port}/`);
+    await expect(tablet.getByRole('heading', { name: 'Emparejar este equipo' })).toBeVisible();
+    await checkAccessibility(tablet);
+
+    await tablet.getByLabel('Nombre de este dispositivo').fill('Tablet Terraza');
+    await tablet.getByLabel('Código de emparejamiento').fill(pairingCode);
+    await tablet.getByRole('button', { name: 'Solicitar emparejamiento' }).click();
+
+    await expect(tablet.getByRole('heading', { name: 'Confirma en el equipo principal' })).toBeVisible();
+    const verifyCode = (await tablet.locator('.lan-code-box strong').innerText()).trim();
+    expect(verifyCode).toHaveLength(6);
+
+    // Owner authorizes the pending tablet on the Main PC
+    await page.getByRole('button', { name: 'Actualizar diagnóstico' }).click();
+    await expect(page.getByText(verifyCode, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Autorizar equipo' }).click();
+
+    // Secondary tablet automatically claims credential and shows login
+    await signIn(tablet, 'elena.sala', 'Temporal-lan-2026!');
+    await expect(tablet.getByRole('heading', { name: 'Cambia tu contraseña temporal' })).toBeVisible();
+    await tablet.getByLabel('Contraseña actual', { exact: true }).fill('Temporal-lan-2026!');
+    await tablet.getByLabel('Nueva contraseña', { exact: true }).fill('Elena-segura-2026!');
+    await tablet.getByLabel('Confirma la nueva contraseña', { exact: true }).fill('Elena-segura-2026!');
+    await tablet.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await signIn(tablet, 'elena.sala', 'Elena-segura-2026!');
+
+    // Administrative modules are hidden on secondary devices
+    await expect(tablet.getByRole('button', { name: 'Red local', exact: true })).toHaveCount(0);
+    await expect(tablet.getByRole('button', { name: 'Usuarios y permisos', exact: true })).toHaveCount(0);
+
+    // Waiter opens table T-01 on the secondary tablet, adds Taco LAN, and sends comanda
+    await expect(tablet.getByRole('heading', { name: 'Plano de mesas' })).toBeVisible();
+    await tablet.getByRole('button', { name: /T-01/ }).click();
+    await tablet.getByLabel('Comensales').fill('2');
+    await tablet.getByRole('button', { name: 'Confirmar apertura' }).click();
+    await tablet.getByRole('button', { name: /T-01/ }).click();
+    await tablet.getByRole('button', { name: 'Abrir pedido en POS' }).click();
+
+    await tablet.getByRole('button', { name: /Taco LAN.*Agregar/ }).dblclick();
+    await expect(tablet.locator('.pos-ticket dd').last()).toHaveText('$120.00');
+    await tablet.getByRole('button', { name: 'Enviar comanda' }).click();
+    await expect(tablet.getByText('Comanda registrada.')).toBeVisible();
+    await tablet.screenshot({ path: testInfo.outputPath('tablet-pos-comanda.png'), fullPage: true });
+
+    // Main PC Kitchen screen sees the comanda immediately and marks it Ready
+    await page.getByRole('button', { name: 'Cocina', exact: true }).click();
+    await expect(page.locator('.kds-card')).toContainText('Taco LAN');
+    await page.getByRole('button', { name: 'Iniciar preparación' }).click();
+    await page.getByRole('button', { name: 'Marcar listo' }).click();
+
+    // Tablet receives real-time WSS notification and marks item Delivered right from the tablet!
+    await expect(tablet.getByRole('button', { name: 'Marcar entregado' })).toBeVisible();
+    await tablet.getByRole('button', { name: 'Marcar entregado' }).click();
+    await expect(tablet.getByLabel('Seguimiento de preparación')).toContainText('Entregado');
+
+    // Main PC revokes the tablet -> Tablet immediately loses access and returns to pairing screen
+    await page.getByRole('button', { name: 'Red local', exact: true }).click();
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Activar modo oscuro' }).click();
+    await checkAccessibility(page);
+    await page.getByRole('button', { name: 'Revocar acceso' }).click();
+    await page.getByRole('button', { name: 'Confirmar revocación' }).click();
+
+    await expect(tablet.getByRole('heading', { name: 'Emparejar este equipo' })).toBeVisible();
+  } finally {
+    await tabletBrowser.close();
+  }
 });

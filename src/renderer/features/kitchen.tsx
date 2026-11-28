@@ -11,7 +11,7 @@ import {
   MonitorUp,
   Settings2,
 } from 'lucide-react';
-import { desktop, unwrap } from '../lib/api';
+import { desktop, isSecondaryLanClient, unwrap } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { useAuth } from './auth/auth-boundary';
 import { History } from './preparation';
@@ -70,6 +70,7 @@ export function OrderKitchenSummary({ orderId }: { orderId: string }) {
   ) : null;
 }
 export function KitchenScreen({ dedicated = false }: { dedicated?: boolean }) {
+  const secondary = isSecondaryLanClient();
   const { identity, refresh } = useAuth(),
     canCook = identity.permissions.includes('prep.cook');
   const [query, setQuery] = useState<BoardQuery>(defaultQuery),
@@ -216,7 +217,7 @@ export function KitchenScreen({ dedicated = false }: { dedicated?: boolean }) {
           <span>{identity.user.displayName}</span>
         </div>
         <div className="kds-tools">
-          {!dedicated && (
+          {!dedicated && !secondary && (
             <Button
               variant="outline"
               onClick={() =>
@@ -246,7 +247,7 @@ export function KitchenScreen({ dedicated = false }: { dedicated?: boolean }) {
           >
             {sound ? <Bell /> : <BellOff />}
           </Button>
-          {identity.permissions.includes('restaurant.write') && (
+          {!secondary && identity.permissions.includes('restaurant.write') && (
             <Button variant="outline" aria-expanded={config} onClick={() => configure(!config)}>
               <Settings2 />
               Configurar cocina

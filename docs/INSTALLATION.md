@@ -31,4 +31,4 @@ La aplicación solo admite una instancia por perfil. Si ya está abierta, un seg
 
 ## Red
 
-Esta entrega no escucha conexiones LAN y no necesita abrir reglas de firewall. No publicar puertos del router. La modalidad Red tendrá documentación de certificados HTTPS, emparejamiento y firewall cuando exista una implementación probada.
+El servidor LAN permanece **deshabilitado por defecto** y no abre puertos al instalar el programa. Cuando el propietario decide conectar tablets o pantallas secundarias desde **Administración → Red local**, el servidor escucha exclusivamente sobre HTTPS/WSS en las interfaces privadas autorizadas y permite aplicar bajo confirmación la regla entrante `MesaCloudLocal-LAN-In` restringida a `Profile=Private` y `RemoteAddress=LocalSubnet`. No publiques puertos en el router hacia internet. Consulta la [guía operativa de red local, certificados y diagnóstico](LAN_SETUP.md).
